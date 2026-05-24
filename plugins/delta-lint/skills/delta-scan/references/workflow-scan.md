@@ -317,12 +317,13 @@ DEAD/FIXED/KNOWN/BY_DESIGN は findings add しない。
 
 ### トリアージラベル → findings ステータス マッピング（CRITICAL — 必ず従う）
 
-Step 7 の調査完了後、以下のマッピングに従って `findings update` でステータスを更新する。
-**`found` のまま残してはならない。** 全件を調査し、必ずいずれかのステータスに更新する。
+Step 7 の調査完了後、以下のマッピングに従って `findings triage` または `findings update` でステータスを更新する。
+**`found` / `unverified` のまま残してはならない。** 全件を調査し、必ずいずれかのステータスに更新する。
 
 | トリアージラベル | findings ステータス | 意味 | Issue/PR |
 |-----------------|-------------------|------|----------|
 | 🔴 CONFIRMED | `confirmed` | 4a〜4d 全クリア。OSSに Issue/PR を出せるレベルの確定バグ | `delta-fix` で提案可（scan 自体は PR を出さない） |
+| ⚪ UNVERIFIED | `unverified` | verifier backend 不在 / `--no-verify` / parse 不能で未検証 | triage を再実行 |
 | 🟡 SUSPICIOUS | `suspicious` | 高確率バグだが確証不足（内部証拠なし / 影響が曖昧） | 出さない |
 | 🟡 DORMANT | `suspicious` | 到達可能だが特定条件のみで発火 | 出さない |
 | 🪦 DEAD | `wontfix` | caller ゼロ / デッドコード | — |
@@ -331,7 +332,7 @@ Step 7 の調査完了後、以下のマッピングに従って `findings updat
 | ⚪ BY_DESIGN | `wontfix` | テスト/コメントで意図が裏付け | — |
 | （LLM の誤検出） | `false_positive` | コード精読で矛盾が存在しないと確認 | — |
 
-**scan は検出・トリアージ・ステータス更新までが責務。PR/Issue の作成は `delta-fix` の責務。** scan の中で PR を自動作成してはならない。
+**scan は検出・verifier outcome 保存・明示 triage までが責務。PR/Issue の作成は `delta-fix` の責務。** scan の中で PR を自動作成してはならない。
 
 ## Step 5.7: Persona translation（pm / qa の場合のみ）
 
@@ -357,19 +358,23 @@ print(result)
 
 **If findings exist**:
 1. まず `findings list --repo-name {repo}` で既存の記録を確認し、重複を避ける
-2. 確認を求めず、**LIVE + DORMANT の findings のみ**を自動で `findings add` する（DEAD/FIXED/KNOWN は記録しない）
-3. DORMANT は `--finding-severity` を1段下げて記録する（high→medium, medium→low）
-4. 記録完了後、**Step 7（自動調査）に進む**
+2. scan pipeline は verifier outcome を JSONL event として保存する（`confirmed` / `suspicious` / `unverified` / `false_positive` / `rejected`）
+3. DORMANT は `suspicious` として扱い、必要なら severity を1段下げて記録する（high→medium, medium→low）
+4. 記録完了後、**Step 7（明示 triage）に進む**
 5. suppress の提案を行う: "suppress したい finding があれば番号を教えてください（例: `/delta-lint suppress 3`）"
 
 ## Step 7: 自動調査 & ステータス更新（MANDATORY — スキャンの一部）
 
-**これは scan の必須最終ステップである。Step 6 完了後、ユーザーの指示を待たず自動的に全件を調査・判定・ステータス更新する。`found` のまま残る finding がゼロになるまで完走すること。**
+**これは scan の必須最終ステップである。Step 6 完了後、ユーザーの指示を待たず `findings triage` を実行し、全件を調査・判定・ステータス更新する。`found` / `unverified` のまま残る finding がゼロになるまで完走すること。**
+
+```bash
+cd ~/.claude/skills/delta-lint/scripts && python cli.py findings triage --repo "{repo_path}" --statuses found,unverified,suspicious --verbose
+```
 
 ### なぜ自律完走が必要か
 
 - ユーザーに「ステータス更新して」と言わせるのは UX として失格
-- `found` のままの finding は「未確認の発見」であり、confirmed か false_positive かわからない中途半端な状態
+- `found` / `unverified` のままの finding は「未確認の発見」であり、confirmed か false_positive かわからない中途半端な状態
 - scan の価値は「確実バグかどうかの判定」まで出して初めて成立する
 - **Step 7 を完走しない scan は未完了の scan である**
 
@@ -390,6 +395,7 @@ print(result)
 |----------|-----------|
 | 矛盾が実在 + デフォルトで到達可能 + 内部証拠あり + 影響シナリオ明確 | `confirmed` |
 | 矛盾が実在するが、内部証拠なし / 影響が曖昧 / 条件付き到達のみ | `suspicious` |
+| verifier backend 不在 / `--no-verify` / parse 不能 | `unverified` |
 | caller ゼロ / デッドコード | `wontfix` |
 | 他ブランチで修正済み | `wontfix` |
 | テストが現在の振る舞いを assert / by design | `wontfix` |
@@ -454,14 +460,14 @@ update_status('{repo_path}', '{repo_name}', '{finding_id}', '{new_status}')
 ```bash
 cd ~/.claude/skills/delta-lint/scripts && python3 -c "
 from findings import list_findings
-ff = [f for f in list_findings('{repo_path}') if f.get('status') == 'found']
-print(f'remaining found: {len(ff)}')
+ff = [f for f in list_findings('{repo_path}') if f.get('status') in ('found', 'unverified')]
+print(f'remaining untriaged: {len(ff)}')
 for f in ff: print(f'  {f[\"id\"]}: {f.get(\"title\",\"\")[:60]}')
 "
 ```
 
-- `remaining found: 0` → 完走。ダッシュボードを再生成して終了
-- `remaining found: N` → **まだ終わっていない。残りを調査してからダッシュボードを再生成**
+- `remaining untriaged: 0` → 完走。ダッシュボードを再生成して終了
+- `remaining untriaged: N` → **まだ終わっていない。残りを調査してからダッシュボードを再生成**
 
 ### ダッシュボード再生成（全件完走後）
 

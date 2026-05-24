@@ -123,7 +123,7 @@ class TestClosedStatusSemantics:
         )
 
     @pytest.mark.parametrize(
-        "status", ["found", "suspicious", "confirmed", "submitted"]
+        "status", ["found", "unverified", "suspicious", "confirmed", "submitted"]
     )
     def test_should_not_be_closed(self, status):
         assert status in STATUS_META, f"'{status}' が STATUS_META に存在しない"

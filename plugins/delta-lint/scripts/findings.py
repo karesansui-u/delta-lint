@@ -31,6 +31,7 @@ VALID_SEVERITIES = ("high", "medium", "low")
 # ---------------------------------------------------------------------------
 STATUS_META: dict[str, dict] = {
     "found":          {"label": "未トリアージ",   "color": "link",      "closed": False, "debt_weight": 1.0},
+    "unverified":     {"label": "未検証",         "color": "#94a3b8",   "closed": False, "debt_weight": 0.7},
     "suspicious":     {"label": "⚠ 要調査",      "color": "#ffa502",   "closed": False, "debt_weight": 0.9},
     "confirmed":      {"label": "✓ 確定バグ",     "color": "sev-high",  "closed": False, "debt_weight": 1.0},
     "submitted":      {"label": "提出済み",       "color": "sev-medium","closed": False, "debt_weight": 0.8},
@@ -488,6 +489,38 @@ class Finding:
     user_impact: str = ""    # LLM raw: impact in user terms
     internal_evidence: str = ""  # LLM raw: code evidence for the contradiction
     file_b: str = ""         # second file involved in the contradiction
+    verification_status: str = ""
+    verification_reason: str = ""
+    verification_confidence: float | None = None
+
+
+def status_from_verification(finding: dict, *, default_unverified: bool = True) -> str:
+    """Map verifier metadata on a raw finding to a durable finding status.
+
+    The scan pipeline should not leave verifier outcomes implicit. Confirmed
+    findings become confirmed/suspicious based on certainty, explicit verifier
+    rejects become false_positive, incomplete verifier output becomes rejected,
+    and skipped/no-verify paths remain open as unverified.
+    """
+    verification_status = str(finding.get("_verification_status") or "").lower()
+    verdict = str(finding.get("_verify_verdict") or "").lower()
+
+    if finding.get("_verify_skipped") or verification_status == "unverified" or verdict == "unverified":
+        return "unverified"
+    if verdict in {"missing_verdict", "missing_index", "missing"}:
+        return "rejected"
+    if verdict == "rejected":
+        return "false_positive"
+    if verification_status == "rejected":
+        return "rejected"
+    if verification_status == "confirmed" or verdict == "confirmed":
+        taxonomies = finding.get("taxonomies") or {}
+        certainty = str(taxonomies.get("certainty") or "").lower() if isinstance(taxonomies, dict) else ""
+        confidence = float(finding.get("_verify_confidence") or 0.0)
+        if certainty == "definite" and confidence >= 0.85:
+            return "confirmed"
+        return "suspicious"
+    return "unverified" if default_unverified else "found"
 
 
 def _findings_dir(base_path: str | Path) -> Path:
@@ -631,7 +664,9 @@ def add_finding(
     # Cross pattern: 60% threshold on entity overlap only (different angles of same bug)
     new_entities = _extract_code_entities(finding.title)
     for fid, entry in latest.items():
-        if entry.get("status") in ("merged", "wontfix", "duplicate", "false_positive"):
+        if fid == finding.id:
+            continue
+        if STATUS_META.get(entry.get("status", ""), {}).get("closed"):
             continue
         same_pattern = _normalize_pattern(entry.get("pattern", "")) == finding.pattern
         existing_title = entry.get("title", "")
@@ -910,11 +945,13 @@ def cmd_findings(args) -> None:
         _findings_enrich(base_path, args)
     elif args.findings_command == "verify-top":
         _findings_verify_top(base_path, args)
+    elif args.findings_command == "triage":
+        _findings_triage(base_path, args)
     elif args.findings_command == "phase1-export":
         _findings_phase1_export(args)
     else:
         print(
-            "Usage: delta-lint findings {add|list|update|search|stats|index|dashboard|enrich|verify-top|phase1-export}",
+            "Usage: delta-lint findings {add|list|update|search|stats|index|dashboard|enrich|verify-top|triage|phase1-export}",
             file=sys.stderr,
         )
         sys.exit(1)
@@ -1134,11 +1171,140 @@ def _findings_enrich(base_path: str, args) -> None:
     print(f"Enriched: {before} → {after} findings with git data ({updated_total} fields written)")
 
 
+def _build_findings_source_context(base_path: str, targets: list[dict]):
+    """Build a lightweight verifier context from stored finding file references."""
+    source_files: dict[str, str] = {}
+    for item in targets:
+        loc = item.get("location", {})
+        file_a = loc.get("file_a", item.get("file", "")) if isinstance(loc, dict) else item.get("file", "")
+        file_b = loc.get("file_b", item.get("file_b", "")) if isinstance(loc, dict) else item.get("file_b", "")
+        for fpath in [file_a, file_b]:
+            if not fpath or fpath in source_files:
+                continue
+            full = Path(base_path) / fpath
+            if full.exists():
+                try:
+                    source_files[fpath] = full.read_text(encoding="utf-8", errors="replace")
+                except Exception:
+                    pass
+
+    class _FindingsContext:
+        """Lightweight context for re-verification of stored findings."""
+        def to_prompt_string(self) -> str:
+            parts = []
+            for fpath, content in source_files.items():
+                parts.append(f"### {fpath}\n```\n{content}\n```")
+            return "\n\n".join(parts) if parts else "(source files not available)"
+
+    return _FindingsContext()
+
+
+def _append_verification_status_updates(base_path: str, verified: list[dict]) -> int:
+    """Append status events derived from verifier metadata."""
+    updates: dict[str, dict] = {}
+    for item in verified:
+        fid = item.get("id")
+        if not fid:
+            continue
+        updates[fid] = {
+            "status": status_from_verification(item),
+            "verification_status": item.get("_verification_status", ""),
+            "verification_reason": item.get("_verify_reason", ""),
+            "verification_confidence": item.get("_verify_confidence"),
+            "taxonomies": item.get("taxonomies"),
+        }
+
+    if not updates:
+        return 0
+
+    findings_dir = Path(base_path) / ".delta-lint" / "findings"
+    status_updates = 0
+    for jsonl_path in findings_dir.glob("*.jsonl"):
+        lines = _load_lines(jsonl_path)
+        latest = _get_latest(lines)
+        append_lines = []
+        for fid, obj in latest.items():
+            if fid not in updates:
+                continue
+            update = updates[fid]
+            entry = dict(obj)
+            changed = (
+                entry.get("status") != update["status"]
+                or entry.get("verification_status", "") != update["verification_status"]
+                or entry.get("verification_reason", "") != update["verification_reason"]
+                or entry.get("verification_confidence") != update["verification_confidence"]
+            )
+            entry["status"] = update["status"]
+            entry["verification_status"] = update["verification_status"]
+            entry["verification_reason"] = update["verification_reason"]
+            entry["verification_confidence"] = update["verification_confidence"]
+            if isinstance(update["taxonomies"], dict):
+                entry["taxonomies"] = update["taxonomies"]
+            entry["_updated_at"] = datetime.now().isoformat()
+            if changed:
+                append_lines.append(json.dumps(entry, ensure_ascii=False))
+                status_updates += 1
+        if append_lines:
+            with jsonl_path.open("a", encoding="utf-8") as fh:
+                fh.write("\n".join(append_lines) + "\n")
+    return status_updates
+
+
+def _findings_triage(base_path: str, args) -> None:
+    """Run explicit CLI triage for stored findings and persist status events."""
+    findings = list_findings(base_path, repo_name=getattr(args, "repo_name", None))
+    if not findings:
+        print("No findings to triage.", file=sys.stderr)
+        return
+
+    statuses = {
+        s.strip()
+        for s in (getattr(args, "statuses", "found,unverified,suspicious") or "").split(",")
+        if s.strip()
+    }
+    candidates = [f for f in findings if f.get("status", "found") in statuses]
+    limit = getattr(args, "limit", 0) or 0
+    if limit > 0:
+        candidates = candidates[:limit]
+    if not candidates:
+        print("No findings match triage statuses.", file=sys.stderr)
+        return
+
+    print(f"Triage: verifying {len(candidates)} finding(s)...", file=sys.stderr)
+    context = _build_findings_source_context(base_path, candidates)
+    from verifier import verify_findings
+
+    accepted, rejected, meta = verify_findings(
+        candidates,
+        context,
+        model=getattr(args, "model", "claude-sonnet-4-20250514"),
+        backend=getattr(args, "backend", "cli"),
+        confidence_threshold=0.7,
+        verbose=getattr(args, "verbose", False),
+    )
+    updates = _append_verification_status_updates(base_path, accepted + rejected)
+    save_index(base_path)
+
+    summary: dict[str, int] = {}
+    for item in accepted + rejected:
+        status = status_from_verification(item)
+        summary[status] = summary.get(status, 0) + 1
+
+    print("\nTriage summary:", file=sys.stderr)
+    print(f"  total:       {meta.get('total', len(candidates))}", file=sys.stderr)
+    print(f"  confirmed:   {summary.get('confirmed', 0)}", file=sys.stderr)
+    print(f"  suspicious:  {summary.get('suspicious', 0)}", file=sys.stderr)
+    print(f"  unverified:  {summary.get('unverified', 0)}", file=sys.stderr)
+    print(f"  false_pos:   {summary.get('false_positive', 0)}", file=sys.stderr)
+    print(f"  rejected:    {summary.get('rejected', 0)}", file=sys.stderr)
+    print(f"  updates:     {updates}", file=sys.stderr)
+
+
 def _findings_verify_top(base_path: str, args) -> None:
     """Re-verify top 1/3 of findings by priority score.
 
     Reads source files referenced by each finding, sends to verifier LLM,
-    and updates status to 'confirmed' or 'wontfix' (rejected).
+    and updates status from verifier metadata.
     """
     from scoring import compute_roi
     from info_theory import finding_information_score
@@ -1149,7 +1315,7 @@ def _findings_verify_top(base_path: str, args) -> None:
         return
 
     # Filter to actionable statuses only
-    actionable_statuses = {"found", "confirmed"}
+    actionable_statuses = {"found", "unverified", "suspicious", "confirmed"}
     candidates = [f for f in findings if f.get("status", "found") in actionable_statuses]
     if not candidates:
         print("No actionable findings (all already resolved).", file=sys.stderr)
@@ -1187,32 +1353,7 @@ def _findings_verify_top(base_path: str, args) -> None:
     print(f"Verifying top {len(targets)}/{len(candidates)} findings by priority...",
           file=sys.stderr)
 
-    # Build lightweight context: read source files for each finding
-    source_files: dict[str, str] = {}
-    for f in targets:
-        loc = f.get("location", {})
-        file_a = loc.get("file_a", f.get("file", ""))
-        file_b = loc.get("file_b", "")
-        for fpath in [file_a, file_b]:
-            if not fpath or fpath in source_files:
-                continue
-            full = Path(base_path) / fpath
-            if full.exists():
-                try:
-                    source_files[fpath] = full.read_text(encoding="utf-8", errors="replace")
-                except Exception:
-                    pass
-
-    # Create a minimal context object compatible with verifier
-    class _FindingsContext:
-        """Lightweight context for re-verification of stored findings."""
-        def to_prompt_string(self) -> str:
-            parts = []
-            for fpath, content in source_files.items():
-                parts.append(f"### {fpath}\n```\n{content}\n```")
-            return "\n\n".join(parts) if parts else "(source files not available)"
-
-    context = _FindingsContext()
+    context = _build_findings_source_context(base_path, targets)
 
     # Run verifier
     from verifier import verify_findings
@@ -1226,49 +1367,20 @@ def _findings_verify_top(base_path: str, args) -> None:
         verbose=True,
     )
 
-    # Update statuses in JSONL
-    confirmed_ids = {f.get("id") for f in confirmed}
-    rejected_ids = {f.get("id") for f in rejected}
-    reject_reasons = {f.get("id"): f.get("_verify_reason", "") for f in rejected}
-
-    findings_dir = Path(base_path) / ".delta-lint" / "findings"
-    status_updates = 0
-
-    for jsonl_path in findings_dir.glob("*.jsonl"):
-        with open(jsonl_path, "r") as fh:
-            lines = [l.strip() for l in fh.readlines() if l.strip()]
-        # Build latest state per ID
-        latest: dict[str, dict] = {}
-        for line in lines:
-            obj = json.loads(line)
-            fid = obj.get("id")
-            if fid:
-                latest[fid] = obj
-        append_lines = []
-        for fid, obj in latest.items():
-            if fid in confirmed_ids and obj.get("status") == "found":
-                entry = dict(obj)
-                entry["status"] = "confirmed"
-                entry["confirmed"] = True
-                entry["_updated_at"] = datetime.now().isoformat()
-                append_lines.append(json.dumps(entry, ensure_ascii=False))
-                status_updates += 1
-            elif fid in rejected_ids:
-                entry = dict(obj)
-                entry["status"] = "wontfix"
-                entry["_verify_reason"] = reject_reasons.get(fid, "")
-                entry["_updated_at"] = datetime.now().isoformat()
-                append_lines.append(json.dumps(entry, ensure_ascii=False))
-                status_updates += 1
-        if append_lines:
-            with open(jsonl_path, "a") as fh:
-                fh.write("\n".join(append_lines) + "\n")
+    status_updates = _append_verification_status_updates(base_path, confirmed + rejected)
 
     # Summary
     print(f"\n{'='*60}", file=sys.stderr)
     print(f"Verify-top summary:", file=sys.stderr)
-    print(f"  Verified (confirmed): {len(confirmed)}", file=sys.stderr)
-    print(f"  Rejected (wontfix):   {len(rejected)}", file=sys.stderr)
+    summary: dict[str, int] = {}
+    for f in confirmed + rejected:
+        status = status_from_verification(f)
+        summary[status] = summary.get(status, 0) + 1
+    print(f"  Confirmed:            {summary.get('confirmed', 0)}", file=sys.stderr)
+    print(f"  Suspicious:           {summary.get('suspicious', 0)}", file=sys.stderr)
+    print(f"  Unverified:           {summary.get('unverified', 0)}", file=sys.stderr)
+    print(f"  False positive:       {summary.get('false_positive', 0)}", file=sys.stderr)
+    print(f"  Rejected:             {summary.get('rejected', 0)}", file=sys.stderr)
     print(f"  Status updates:       {status_updates}", file=sys.stderr)
     if rejected:
         print(f"\n  Rejected findings:", file=sys.stderr)
@@ -1670,7 +1782,7 @@ def generate_dashboard(
     status_counts = stats.get("by_status", {})
 
     # KPI: 確実バグ = status が confirmed のもの
-    # 未検証 = found のまま残っている findings
+    # 未検証 = found/unverified のまま残っている findings
     resolved_statuses = {k for k, v in STATUS_META.items() if v["closed"]}
     confirmed_bugs = sum(
         1 for f in findings
@@ -1678,7 +1790,7 @@ def generate_dashboard(
     )
     investigating = sum(
         1 for f in findings
-        if f.get("status", "found") == "found"
+        if f.get("status", "found") in {"found", "unverified"}
     )
     # 技術的負債合計（active findings のみ）— per-finding 計算後に集計するため後で算出
 

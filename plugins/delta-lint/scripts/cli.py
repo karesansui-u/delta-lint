@@ -933,6 +933,20 @@ def main():
     fv.add_argument("--model", default="claude-sonnet-4-20250514", help="LLM model for verification")
     fv.add_argument("--backend", default="cli", choices=["cli", "api", "codex-cli"], help="LLM backend")
 
+    # findings triage
+    ft = find_sub.add_parser("triage", help="Explicitly triage stored findings and persist verifier status events")
+    ft.add_argument("--repo", default=".", help="Base path for .delta-lint/findings/")
+    ft.add_argument("--repo-name", default=None, help="Filter by repo name")
+    ft.add_argument(
+        "--statuses",
+        default="found,unverified,suspicious",
+        help="Comma-separated statuses to triage (default: found,unverified,suspicious)",
+    )
+    ft.add_argument("--limit", type=int, default=0, help="Maximum findings to triage (default: all matching)")
+    ft.add_argument("--model", default="claude-sonnet-4-20250514", help="LLM model for verification")
+    ft.add_argument("--backend", default="cli", choices=["cli", "api", "codex-cli"], help="LLM backend")
+    ft.add_argument("--verbose", "-v", action="store_true", help="Show verifier progress")
+
     # findings phase1-export (δ_repo + Chao1 CSV for empirical validation)
     fp1 = find_sub.add_parser(
         "phase1-export",

@@ -61,7 +61,7 @@ def _build_status_multiplier() -> dict[str, float]:
         return {k: v["debt_weight"] for k, v in STATUS_META.items()}
     except ImportError:
         # findings.py が読めない環境（単体テスト等）用フォールバック
-        return {"found": 1.0, "confirmed": 1.0, "suspicious": 0.9,
+        return {"found": 1.0, "unverified": 0.7, "confirmed": 1.0, "suspicious": 0.9,
                 "submitted": 0.8, "merged": 0.0, "rejected": 0.5,
                 "wontfix": 0.0, "duplicate": 0.0, "false_positive": 0.0}
 

@@ -20,6 +20,73 @@ from cli_utils import (
 )
 
 
+def _finding_location(finding: dict) -> dict:
+    loc = finding.get("location", {})
+    return loc if isinstance(loc, dict) else {}
+
+
+def _scan_finding_title(finding: dict) -> str:
+    return (
+        finding.get("contradiction")
+        or finding.get("title")
+        or finding.get("_verify_reason")
+        or "delta-lint finding"
+    )
+
+
+def _record_scan_finding_event(
+    *,
+    repo_path: str,
+    repo_name: str,
+    raw_finding: dict,
+    status: str,
+    found_by: str,
+) -> bool:
+    """Persist a scan finding, including verifier reject/unverified events."""
+    from findings import Finding, add_finding, generate_id
+
+    loc = _finding_location(raw_finding)
+    title = _scan_finding_title(raw_finding)
+    fid = generate_id(
+        repo_name,
+        loc.get("file_a", "") or raw_finding.get("file", ""),
+        title[:120],
+        file_b=loc.get("file_b", "") or raw_finding.get("file_b", ""),
+        pattern=raw_finding.get("pattern", ""),
+    )
+    confidence = raw_finding.get("_verify_confidence")
+    finding = Finding(
+        id=fid,
+        repo=repo_name,
+        file=loc.get("file_a", "") or raw_finding.get("file", ""),
+        type="contradiction",
+        severity=raw_finding.get("severity", "low"),
+        pattern=raw_finding.get("pattern", ""),
+        title=title,
+        description=raw_finding.get("contradiction") or raw_finding.get("description") or "",
+        status=status,
+        found_by=found_by,
+        category=raw_finding.get("category", ""),
+        taxonomies=raw_finding.get("taxonomies"),
+        churn_6m=raw_finding.get("churn_6m", 0),
+        fan_out=raw_finding.get("fan_out", 0),
+        total_lines=raw_finding.get("total_lines", 0),
+        contradiction=raw_finding.get("contradiction", ""),
+        impact=raw_finding.get("impact", ""),
+        user_impact=raw_finding.get("user_impact", ""),
+        internal_evidence=raw_finding.get("internal_evidence", ""),
+        file_b=loc.get("file_b", "") or raw_finding.get("file_b", ""),
+        verification_status=raw_finding.get("_verification_status", ""),
+        verification_reason=raw_finding.get("_verify_reason", ""),
+        verification_confidence=float(confidence) if confidence is not None else None,
+    )
+    try:
+        add_finding(repo_path, finding)
+        return True
+    except ValueError:
+        return False
+
+
 def cmd_scan_deep(args):
     """Run deep structural scan using regex + contract graph + LLM verification."""
     repo_path = str(Path(args.repo).resolve())
@@ -1169,81 +1236,65 @@ def cmd_scan(args):
                       expired_count=len(result.expired),
                       output_format=args.output_format)
 
-    # Step 5.5: Persist findings to JSONL + refresh dashboard HTML (early open for first few findings)
-    # (Terminal output alone does not feed delta view — findings_dashboard reads *.jsonl.)
+    # Step 5.5: Persist verifier outcomes to JSONL + refresh dashboard HTML.
+    # Store both accepted and rejected verifier outcomes so false positives are
+    # auditable instead of disappearing into scan logs.
     recorded_findings = 0
+    recorded_rejections = 0
     dashboard_opened_early = False
     EARLY_DASHBOARD_THRESHOLD = 3  # Open dashboard after first 3 findings
-    if result.shown:
+    if result.shown or rejected_findings:
         try:
-            from findings import add_finding, Finding, generate_id, generate_dashboard
+            from findings import generate_dashboard, status_from_verification
             try:
                 from git_enrichment import enrich_findings_batch
                 enrich_findings_batch(result.shown, repo_path, verbose=args.verbose)
             except Exception:
                 pass
             for f in result.shown:
-                loc = f.get("location", {})
-                full_title = f.get("contradiction") or f.get("title") or ""
-                fid = generate_id(
-                    repo_name,
-                    loc.get("file_a", ""),
-                    full_title[:120],
-                    file_b=loc.get("file_b", ""),
-                    pattern=f.get("pattern", ""),
-                )
-                desc = f.get("contradiction") or f.get("user_impact") or f.get("impact") or ""
-                finding = Finding(
-                    id=fid,
-                    repo=repo_name,
-                    file=loc.get("file_a", ""),
-                    type="contradiction",
-                    severity=f.get("severity", "low"),
-                    pattern=f.get("pattern", ""),
-                    title=full_title,
-                    description=desc,
-                    status="found",
+                status = status_from_verification(f, default_unverified=True)
+                recorded = _record_scan_finding_event(
+                    repo_path=repo_path,
+                    repo_name=repo_name,
+                    raw_finding=f,
+                    status=status,
                     found_by="scan",
-                    category=f.get("category", ""),
-                    taxonomies=f.get("taxonomies"),
-                    churn_6m=f.get("churn_6m", 0),
-                    fan_out=f.get("fan_out", 0),
-                    total_lines=f.get("total_lines", 0),
-                    contradiction=f.get("contradiction", ""),
-                    impact=f.get("impact", ""),
-                    user_impact=f.get("user_impact", ""),
-                    internal_evidence=f.get("internal_evidence", ""),
-                    file_b=loc.get("file_b", ""),
                 )
-                try:
-                    add_finding(repo_path, finding)
+                if recorded:
                     recorded_findings += 1
 
-                    # Early dashboard open: after first few findings, open dashboard and continue in background
-                    if (not dashboard_opened_early and recorded_findings >= EARLY_DASHBOARD_THRESHOLD
-                            and not getattr(args, 'no_open', False)):
-                        _treemap = None
-                        _results_json = Path(repo_path) / ".delta-lint" / "stress-test" / "results.json"
-                        if _results_json.exists():
-                            try:
-                                from visualize import build_treemap_json
-                                _treemap = build_treemap_json(str(_results_json))
-                            except Exception:
-                                pass
-                        _dash_tpl = getattr(args, "_dashboard_template", "")
-                        dash_path = generate_dashboard(repo_path, treemap_json=_treemap, dashboard_template=_dash_tpl)
-                        if dash_path:
-                            _open_dashboard(str(dash_path), live=True)
-                            dashboard_opened_early = True
-                            print(f"\n📊 ダッシュボードを開きました（{recorded_findings}件検出済み）。"
-                                  f" スキャンはバックグラウンドで継続中...", file=sys.stderr)
-                except ValueError:
-                    pass  # duplicate
-                except OSError as e:
-                    print(f"  [warn] finding保存失敗: {e}", file=sys.stderr)
+                # Early dashboard open: after first few findings, open dashboard and continue in background
+                if (not dashboard_opened_early and recorded_findings >= EARLY_DASHBOARD_THRESHOLD
+                        and not getattr(args, 'no_open', False)):
+                    _treemap = None
+                    _results_json = Path(repo_path) / ".delta-lint" / "stress-test" / "results.json"
+                    if _results_json.exists():
+                        try:
+                            from visualize import build_treemap_json
+                            _treemap = build_treemap_json(str(_results_json))
+                        except Exception:
+                            pass
+                    _dash_tpl = getattr(args, "_dashboard_template", "")
+                    dash_path = generate_dashboard(repo_path, treemap_json=_treemap, dashboard_template=_dash_tpl)
+                    if dash_path:
+                        _open_dashboard(str(dash_path), live=True)
+                        dashboard_opened_early = True
+                        print(f"\n📊 ダッシュボードを開きました（{recorded_findings}件検出済み）。"
+                              f" スキャンはバックグラウンドで継続中...", file=sys.stderr)
+
+            for f in rejected_findings:
+                status = status_from_verification(f)
+                if _record_scan_finding_event(
+                    repo_path=repo_path,
+                    repo_name=repo_name,
+                    raw_finding=f,
+                    status=status,
+                    found_by="scan-verifier",
+                ):
+                    recorded_rejections += 1
 
             # Final dashboard update (if not opened early, or refresh if opened early)
-            if recorded_findings > 0:
+            if recorded_findings > 0 or recorded_rejections > 0:
                 _treemap = None
                 _results_json = Path(repo_path) / ".delta-lint" / "stress-test" / "results.json"
                 if _results_json.exists():
@@ -1256,6 +1307,12 @@ def cmd_scan(args):
                 dash_path = generate_dashboard(repo_path, treemap_json=_treemap, dashboard_template=_dash_tpl)
                 if dash_path and not dashboard_opened_early and not getattr(args, 'no_open', False):
                     _open_dashboard(str(dash_path), live=True)
+                if args.verbose:
+                    print(
+                        f"  Recorded {recorded_findings} accepted and "
+                        f"{recorded_rejections} rejected verifier outcomes.",
+                        file=sys.stderr,
+                    )
         except Exception as e:
             if args.verbose:
                 print(f"  [warn] findings保存中にエラー: {e}", file=sys.stderr)

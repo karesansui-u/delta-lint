@@ -47,7 +47,7 @@ cd ~/.claude/skills/delta-lint/scripts && python cli.py findings add \
 | `--pattern` | No | 矛盾パターン（①〜⑥） |
 | `--title` | Yes | 短いタイトル |
 | `--description` | No | 詳細説明 |
-| `--status` | No | `found` / `suspicious` / `confirmed` / `submitted` / `merged` / `rejected` / `wontfix` / `duplicate` / `false_positive` |
+| `--status` | No | `found` / `unverified` / `suspicious` / `confirmed` / `submitted` / `merged` / `rejected` / `wontfix` / `duplicate` / `false_positive` |
 | `--url` | No | GitHub Issue/PR URL |
 | `--found-by` | No | 発見者（`claude-opus` 等） |
 
@@ -64,6 +64,14 @@ cd ~/.claude/skills/delta-lint/scripts && python cli.py findings update --repo "
 ```
 
 例: PR 提出後に `submitted` に更新、マージ後に `merged` に更新。
+
+### findings triage — 明示 triage
+
+```bash
+cd ~/.claude/skills/delta-lint/scripts && python cli.py findings triage --repo "{base_path}" --statuses found,unverified,suspicious --verbose
+```
+
+保存済み finding を verifier に再投入し、`confirmed` / `suspicious` / `unverified` / `false_positive` / `rejected` の event を JSONL に追記する。
 
 ### findings search — キーワード検索
 

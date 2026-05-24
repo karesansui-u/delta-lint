@@ -108,22 +108,28 @@ def verify_findings(
         verbose: Print progress to stderr
 
     Returns:
-        (confirmed, rejected, meta)
-        - confirmed: Findings that passed verification
+        (accepted, rejected, meta)
+        - accepted: Findings that passed verification, plus explicitly unverified
+          findings when verification could not run.
         - rejected: Findings that failed verification (with _verify_reason)
-        - meta: {"total", "confirmed", "rejected", "verdicts": [...]}
+        - meta: {"total", "confirmed", "rejected", "unverified", "verdicts": [...]}
     """
     if not findings:
-        return [], [], {"total": 0, "confirmed": 0, "rejected": 0, "verdicts": []}
+        return [], [], {"total": 0, "confirmed": 0, "rejected": 0, "unverified": 0, "verdicts": []}
 
     # Skip parse_error findings — they can't be verified
     verifiable = [f for f in findings if not f.get("parse_error")]
-    passthrough = [f for f in findings if f.get("parse_error")]
+    unverified = [f for f in findings if f.get("parse_error")]
+    for f in unverified:
+        f["_verification_status"] = "unverified"
+        f["_verify_verdict"] = "unverified"
+        f["_verify_confidence"] = 0.0
+        f["_verify_reason"] = "finding could not be parsed, so verifier did not evaluate it"
 
     if not verifiable:
-        return passthrough, [], {
-            "total": len(findings), "confirmed": len(passthrough),
-            "rejected": 0, "verdicts": [],
+        return unverified, [], {
+            "total": len(findings), "confirmed": 0,
+            "rejected": 0, "unverified": len(unverified), "verdicts": [],
         }
 
     system_prompt = _load_verify_prompt()
@@ -139,10 +145,16 @@ def verify_findings(
     except RuntimeError:
         if verbose:
             import sys
-            print("  No LLM backend for verification — skipping", file=sys.stderr)
+            print("  No LLM backend for verification — marking unverified", file=sys.stderr)
+        for finding in findings:
+            finding["_verification_status"] = "unverified"
+            finding["_verify_verdict"] = "unverified"
+            finding["_verify_confidence"] = 0.0
+            finding["_verify_reason"] = "verification skipped: no LLM backend available"
+            finding["_verify_skipped"] = True
         return findings, [], {
-            "total": len(findings), "confirmed": len(findings),
-            "rejected": 0, "verdicts": [], "skipped": True,
+            "total": len(findings), "confirmed": 0,
+            "rejected": 0, "unverified": len(findings), "verdicts": [], "skipped": True,
         }
 
     verdicts = _parse_verdicts(raw)
@@ -154,19 +166,25 @@ def verify_findings(
         if idx is not None:
             verdict_map[idx] = v
 
-    confirmed = list(passthrough)  # parse_error findings always pass through
+    accepted = list(unverified)
     rejected = []
 
     for i, finding in enumerate(verifiable):
         v = verdict_map.get(i)
         if v is None:
-            confirmed.append(finding)
+            finding["_verification_status"] = "rejected"
+            finding["_verify_verdict"] = "missing_verdict"
+            finding["_verify_confidence"] = 0.0
+            finding["_verify_reason"] = "verifier did not return a verdict for this finding"
+            rejected.append(finding)
             continue
 
         verdict = v.get("verdict", "").lower()
         confidence = float(v.get("confidence", 0))
 
         if verdict == "confirmed" and confidence >= confidence_threshold:
+            finding["_verification_status"] = "confirmed"
+            finding["_verify_verdict"] = "confirmed"
             finding["_verify_confidence"] = confidence
             finding["_verify_reason"] = v.get("reason", "")
 
@@ -191,8 +209,9 @@ def verify_findings(
                 tax["reproducibility"] = v["reproducibility"]
             finding["taxonomies"] = tax
 
-            confirmed.append(finding)
+            accepted.append(finding)
         else:
+            finding["_verification_status"] = "rejected"
             finding["_verify_verdict"] = verdict
             finding["_verify_confidence"] = confidence
             finding["_verify_reason"] = v.get("reason", "")
@@ -200,14 +219,16 @@ def verify_findings(
 
     meta = {
         "total": len(findings),
-        "confirmed": len(confirmed),
+        "confirmed": sum(1 for f in accepted if f.get("_verification_status") == "confirmed"),
         "rejected": len(rejected),
+        "unverified": sum(1 for f in accepted if f.get("_verification_status") == "unverified"),
         "verdicts": verdicts,
     }
 
     if verbose:
         import sys
         print(f"  Verified: {meta['confirmed']} confirmed, "
-              f"{meta['rejected']} rejected", file=sys.stderr)
+              f"{meta['rejected']} rejected, "
+              f"{meta.get('unverified', 0)} unverified", file=sys.stderr)
 
-    return confirmed, rejected, meta
+    return accepted, rejected, meta

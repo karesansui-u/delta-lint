@@ -918,7 +918,7 @@ function render() {
     if (sortCol === "severity") { va = sevOrder[va] ?? 9; vb = sevOrder[vb] ?? 9; }
     if (sortCol === "debt_score" || sortCol === "churn" || sortCol === "fan_out" || sortCol === "roi_score" || sortCol === "priority") { va = parseFloat(va) || 0; vb = parseFloat(vb) || 0; }
     if (sortCol === "category") {
-      const statusRank = {confirmed:0, suspicious:0.5, merged:1, submitted:2, false_positive:5};
+      const statusRank = {confirmed:0, suspicious:0.5, unverified:0.75, merged:1, submitted:2, rejected:4, false_positive:5};
       const certRank = {definite:0, probable:1, uncertain:2};
       const getRank = f => {
         const st = f.status || 'found';
