@@ -438,6 +438,10 @@ def cmd_scan(args):
                 "--severity", getattr(args, 'severity', 'high'),
                 "--lang", getattr(args, 'lang', 'en'),
             ]
+            # 親で選択した backend（cli/api）を子バッチにも伝播させる
+            _backend = getattr(args, 'backend', None)
+            if _backend:
+                cmd.extend(["--backend", _backend])
             if base_ref:
                 cmd.extend(["--base", resolved_base])
             _depth = getattr(args, '_depth', 'default')
@@ -584,6 +588,10 @@ def cmd_scan(args):
                 "--severity", getattr(args, 'severity', 'high'),
                 "--lang", getattr(args, 'lang', 'en'),
             ]
+            # 親で選択した backend（cli/api）を子バッチにも伝播させる
+            _backend = getattr(args, 'backend', None)
+            if _backend:
+                cmd.extend(["--backend", _backend])
             _depth = getattr(args, '_depth', 'default')
             _lens = getattr(args, '_lens', 'default')
             if _depth != "default":
@@ -725,6 +733,10 @@ def cmd_scan(args):
                 "--severity", getattr(args, 'severity', 'high'),
                 "--lang", getattr(args, 'lang', 'en'),
             ]
+            # 親で選択した backend（cli/api）を子バッチにも伝播させる
+            _backend = getattr(args, 'backend', None)
+            if _backend:
+                cmd.extend(["--backend", _backend])
             _depth = getattr(args, '_depth', 'default')
             _lens = getattr(args, '_lens', 'default')
             if _depth != "default":
@@ -894,6 +906,10 @@ def cmd_scan(args):
                         "--severity", getattr(args, 'severity', 'high'),
                         "--lang", getattr(args, 'lang', 'en'),
                     ]
+                    # 親で選択した backend（cli/api）を子バッチにも伝播させる
+                    _backend = getattr(args, 'backend', None)
+                    if _backend:
+                        cmd.extend(["--backend", _backend])
                     _depth = getattr(args, '_depth', 'default')
                     _lens = getattr(args, '_lens', 'default')
                     if _depth != "default":

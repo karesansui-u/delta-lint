@@ -58,8 +58,10 @@ class ClaudeCLI:
     def complete(self, system: str, user: str, model: str, timeout: int,
                  temperature: float = 0.0) -> str:
         prompt = system + "\n\n" + user
+        # --strict-mcp-config: MCP サーバを一切ロードしない。コード分析に MCP は不要で、
+        # 重い/死んだ MCP（廃止 SSE 等）の初期化待ちで claude -p が hang するのを防ぐ。
         result = subprocess.run(
-            ["claude", "-p"],
+            ["claude", "-p", "--strict-mcp-config"],
             input=prompt,
             capture_output=True, text=True, timeout=timeout,
         )
