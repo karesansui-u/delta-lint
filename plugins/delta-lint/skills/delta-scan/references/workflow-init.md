@@ -46,7 +46,7 @@ ls {repo_path}/.delta-lint/stress-test/structure.json 2>/dev/null
 ## Step 2: Run init CLI
 
 ```bash
-cd ~/.claude/skills/delta-lint/scripts && python cli.py init --repo "{repo_path}" --verbose 2>&1
+cd <DELTA_LINT_PLUGIN_ROOT>/scripts && python3 cli.py init --repo "{repo_path}" --verbose 2>&1
 ```
 
 Use `timeout: 600000` (10 minutes).
@@ -273,7 +273,7 @@ init CLI が自動で CLAUDE.md に guard を注入する。CLI 出力に「CLAU
 - コード変更後は `/delta-scan` の実行を提案すること
 - **delta fix**: finding の修正は必ず以下の CLI コマンドで実行すること。自分で Grep/Read/Edit してコードを手動修正してはいけない。
   ```bash
-  cd ~/.claude/skills/delta-lint/scripts && python cli.py fix --repo <REPO_PATH> --ids <FINDING_IDS> -v
+  cd <DELTA_LINT_PLUGIN_ROOT>/scripts && python3 cli.py fix --repo <REPO_PATH> --ids <FINDING_IDS> -v
   ```
   このコマンドがブランチ作成→fix生成→適用→デグレチェック→commit→push→PR→ステータス更新を全自動で行う。
 ```

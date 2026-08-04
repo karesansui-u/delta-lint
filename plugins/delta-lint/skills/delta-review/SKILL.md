@@ -18,6 +18,12 @@ metadata:
 
 Two modes based on how it's triggered.
 
+## Plugin Root
+
+- この `SKILL.md` があるディレクトリから `../..` をプラグインルートとして解決する。
+- コマンド例の `<DELTA_LINT_PLUGIN_ROOT>` は、解決した絶対パスへ置き換えてから実行する。未展開のままシェルへ渡してはいけない。
+- CodexからLLM処理を実行する場合は、対応するCLIコマンドへ `--backend codex-cli` を追加する。
+
 ## Prerequisites
 
 - `.delta-lint/` must exist (auto-created on first `/delta-scan`)

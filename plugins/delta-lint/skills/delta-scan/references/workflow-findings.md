@@ -21,7 +21,7 @@
 ### findings add — 発見を記録
 
 ```bash
-cd ~/.claude/skills/delta-lint/scripts && python cli.py findings add \
+cd <DELTA_LINT_PLUGIN_ROOT>/scripts && python3 cli.py findings add \
   --repo "{base_path}" \
   --repo-name "owner/repo" \
   --file "src/handler.ts" \
@@ -54,13 +54,13 @@ cd ~/.claude/skills/delta-lint/scripts && python cli.py findings add \
 ### findings list — 一覧表示
 
 ```bash
-cd ~/.claude/skills/delta-lint/scripts && python cli.py findings list --repo "{base_path}" [--repo-name "owner/repo"] [--status submitted] [--type bug] [--format json]
+cd <DELTA_LINT_PLUGIN_ROOT>/scripts && python3 cli.py findings list --repo "{base_path}" [--repo-name "owner/repo"] [--status submitted] [--type bug] [--format json]
 ```
 
 ### findings update — ステータス更新
 
 ```bash
-cd ~/.claude/skills/delta-lint/scripts && python cli.py findings update --repo "{base_path}" --repo-name "owner/repo" {finding_id} {new_status} [--url "https://..."]
+cd <DELTA_LINT_PLUGIN_ROOT>/scripts && python3 cli.py findings update --repo "{base_path}" --repo-name "owner/repo" {finding_id} {new_status} [--url "https://..."]
 ```
 
 例: PR 提出後に `submitted` に更新、マージ後に `merged` に更新。
@@ -68,7 +68,7 @@ cd ~/.claude/skills/delta-lint/scripts && python cli.py findings update --repo "
 ### findings triage — 明示 triage
 
 ```bash
-cd ~/.claude/skills/delta-lint/scripts && python cli.py findings triage --repo "{base_path}" --statuses found,unverified,suspicious --verbose
+cd <DELTA_LINT_PLUGIN_ROOT>/scripts && python3 cli.py findings triage --repo "{base_path}" --statuses found,unverified,suspicious --verbose
 ```
 
 保存済み finding を verifier に再投入し、`confirmed` / `suspicious` / `unverified` / `false_positive` / `rejected` の event を JSONL に追記する。
@@ -76,19 +76,19 @@ cd ~/.claude/skills/delta-lint/scripts && python cli.py findings triage --repo "
 ### findings search — キーワード検索
 
 ```bash
-cd ~/.claude/skills/delta-lint/scripts && python cli.py findings search --repo "{base_path}" "TTL"
+cd <DELTA_LINT_PLUGIN_ROOT>/scripts && python3 cli.py findings search --repo "{base_path}" "TTL"
 ```
 
 ### findings stats — 統計
 
 ```bash
-cd ~/.claude/skills/delta-lint/scripts && python cli.py findings stats --repo "{base_path}" [--repo-name "owner/repo"] [--format json]
+cd <DELTA_LINT_PLUGIN_ROOT>/scripts && python3 cli.py findings stats --repo "{base_path}" [--repo-name "owner/repo"] [--format json]
 ```
 
 ### findings index — _index.md 再生成
 
 ```bash
-cd ~/.claude/skills/delta-lint/scripts && python cli.py findings index --repo "{base_path}"
+cd <DELTA_LINT_PLUGIN_ROOT>/scripts && python3 cli.py findings index --repo "{base_path}"
 ```
 
 ## LLM ワークフロー統合

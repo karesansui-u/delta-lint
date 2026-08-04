@@ -9,7 +9,7 @@
 
 Claude Code にインストール後は `~/.claude/plugins/.../delta-lint/.../scripts/` などにコピーが展開される。`plugin update` で GitHub の最新に追従する。
 
-ワークフロー Markdown に出てくる `cd ~/.claude/skills/delta-lint/scripts` は **ユーザー環境向けの例**。開発時は `plugins/delta-lint/scripts/` に置き換えて実行すればよい。
+ワークフロー Markdown に出てくる `<DELTA_LINT_PLUGIN_ROOT>/scripts` は、各 `SKILL.md` の2階層上を基準に解決する。開発時のプラグインルートは `plugins/delta-lint/`。
 
 **Skills の参照文書（重複なし）:** `delta-scan` / `delta-review` それぞれの `SKILL.md` と同階層の `references/` のみ。削除済みの `skills/delta-lint/references/` は触らない。レイアウトの説明は [docs/skills-layout-handoff-for-llms.md](../../docs/skills-layout-handoff-for-llms.md)。
 

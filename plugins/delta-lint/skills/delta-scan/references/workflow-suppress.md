@@ -23,7 +23,7 @@ Ask the user for both fields BEFORE running the command (stdin is unavailable to
 ### Step 3: Run suppress command (non-interactive)
 
 ```bash
-cd ~/.claude/skills/delta-lint/scripts && python cli.py suppress {number} --repo "{repo_path}" --why "{why_text}" --why-type "{why_type}" 2>&1
+cd <DELTA_LINT_PLUGIN_ROOT>/scripts && python3 cli.py suppress {number} --repo "{repo_path}" --why "{why_text}" --why-type "{why_type}" 2>&1
 ```
 
 **Shell escaping**: If `why_text` contains quotes or special characters, escape them properly or use single-quote wrapping.
@@ -39,7 +39,7 @@ cd ~/.claude/skills/delta-lint/scripts && python cli.py suppress {number} --repo
 ## Workflow 3: Suppress List (`/delta-lint suppress --list`)
 
 ```bash
-cd ~/.claude/skills/delta-lint/scripts && python cli.py suppress --list --repo "{repo_path}" 2>&1
+cd <DELTA_LINT_PLUGIN_ROOT>/scripts && python3 cli.py suppress --list --repo "{repo_path}" 2>&1
 ```
 
 Present each entry with: ID, pattern, files, why_type, why, date.
@@ -49,7 +49,7 @@ Present each entry with: ID, pattern, files, why_type, why, date.
 ## Workflow 5: Suppress Check (`/delta-lint suppress --check`)
 
 ```bash
-cd ~/.claude/skills/delta-lint/scripts && python cli.py suppress --check --repo "{repo_path}" 2>&1
+cd <DELTA_LINT_PLUGIN_ROOT>/scripts && python3 cli.py suppress --check --repo "{repo_path}" 2>&1
 ```
 
 If expired entries found:

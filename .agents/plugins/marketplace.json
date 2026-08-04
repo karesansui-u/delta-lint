@@ -1,0 +1,20 @@
+{
+  "name": "delta-lint-local",
+  "interface": {
+    "displayName": "DeltaLint Local"
+  },
+  "plugins": [
+    {
+      "name": "delta-lint",
+      "source": {
+        "source": "local",
+        "path": "./plugins/delta-lint"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Developer Tools"
+    }
+  ]
+}

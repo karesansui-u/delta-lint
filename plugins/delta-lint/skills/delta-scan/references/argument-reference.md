@@ -58,10 +58,10 @@
 Named presets that bundle scan settings. Place YAML files in `.delta-lint/profiles/` or use built-in profiles.
 
 ```bash
-python cli.py scan --profile deep       # All patterns, all severities, semantic ON
-python cli.py scan -p light             # High only, fast CI gate
-python cli.py scan -p security          # Security-focused detection
-python cli.py scan -p deep --severity medium  # CLI flag overrides profile
+python3 cli.py scan --profile deep       # All patterns, all severities, semantic ON
+python3 cli.py scan -p light             # High only, fast CI gate
+python3 cli.py scan -p security          # Security-focused detection
+python3 cli.py scan -p deep --severity medium  # CLI flag overrides profile
 ```
 
 Priority: `CLI flags > profile > config.json > defaults`

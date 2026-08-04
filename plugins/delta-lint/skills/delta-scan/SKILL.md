@@ -21,12 +21,18 @@ metadata:
 
 Scans changed or specified files for structural contradictions — places where one module's assumptions contradict another module's behavior. Auto-initializes on first run. Includes auto-triage, findings management, and suppress mechanism.
 
+## Plugin Root
+
+- この `SKILL.md` があるディレクトリから `../..` をプラグインルートとして解決する。
+- コマンド例の `<DELTA_LINT_PLUGIN_ROOT>` は、解決した絶対パスへ置き換えてから実行する。未展開のままシェルへ渡してはいけない。
+- CodexからLLM処理を実行する場合は、対応するCLIコマンドへ `--backend codex-cli` を追加する。
+
 ## Prerequisites
 
 See the main delta-lint plugin for dependency details. Key requirements:
 - Python 3.11+
 - git
-- claude CLI (for $0 LLM calls via subscription) or ANTHROPIC_API_KEY
+- codex CLI、claude CLI、または ANTHROPIC_API_KEY のいずれか
 
 ## Script Location
 
@@ -81,7 +87,7 @@ When user provides a `dl-` prefixed ID:
 5. Report your analysis with code evidence
 6. **Update finding status** based on assessment:
 ```bash
-cd ~/.claude/skills/delta-lint/scripts && python3 -c "
+cd <DELTA_LINT_PLUGIN_ROOT>/scripts && python3 -c "
 from findings import update_status
 update_status('{repo_path}', '{repo_name}', '{finding_id}', '{new_status}')
 "

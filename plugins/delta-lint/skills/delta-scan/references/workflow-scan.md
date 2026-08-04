@@ -27,12 +27,12 @@ If `.delta-lint/` already exists, skip this step entirely.
 
 ```bash
 # デフォルト確認（Python ワンライナー）
-cd ~/.claude/skills/delta-lint/scripts && python -c "from persona_translator import load_default_persona; print(load_default_persona('{repo_path}'))"
+cd <DELTA_LINT_PLUGIN_ROOT>/scripts && python3 -c "from persona_translator import load_default_persona; print(load_default_persona('{repo_path}'))"
 ```
 
 **set-persona の場合:**
 ```bash
-cd ~/.claude/skills/delta-lint/scripts && python -c "from persona_translator import save_default_persona; save_default_persona('{persona}', '{repo_path}'); print('✓ デフォルトペルソナを {persona} に設定しました')"
+cd <DELTA_LINT_PLUGIN_ROOT>/scripts && python3 -c "from persona_translator import save_default_persona; save_default_persona('{persona}', '{repo_path}'); print('✓ デフォルトペルソナを {persona} に設定しました')"
 ```
 
 判定したペルソナを `{persona}` 変数として以降のステップで使う。
@@ -82,23 +82,23 @@ The CLI has built-in logic for file selection (`--since 3months` default, `--sco
 
 **Normal mode (diff — default: 3 months of history):**
 ```bash
-cd ~/.claude/skills/delta-lint/scripts && python cli.py scan --repo "{repo_path}" --lang {lang} --verbose 2>&1
+cd <DELTA_LINT_PLUGIN_ROOT>/scripts && python3 cli.py scan --repo "{repo_path}" --lang {lang} --verbose 2>&1
 ```
 
 **Custom period (e.g. 1 year):**
 ```bash
-cd ~/.claude/skills/delta-lint/scripts && python cli.py scan --repo "{repo_path}" --lang {lang} --since 1year --verbose 2>&1
+cd <DELTA_LINT_PLUGIN_ROOT>/scripts && python3 cli.py scan --repo "{repo_path}" --lang {lang} --since 1year --verbose 2>&1
 ```
 
 **PR mode:**
 ```bash
-cd ~/.claude/skills/delta-lint/scripts && python cli.py scan --repo "{repo_path}" --lang {lang} --scope pr --verbose 2>&1
+cd <DELTA_LINT_PLUGIN_ROOT>/scripts && python3 cli.py scan --repo "{repo_path}" --lang {lang} --scope pr --verbose 2>&1
 ```
 
 **If cli.py reports 0 files** (「直近 3months に変更されたソースファイルがありません」):
 The repo has no recent commits (fork, archive, etc.). Re-run with `--scope smart`:
 ```bash
-cd ~/.claude/skills/delta-lint/scripts && python cli.py scan --repo "{repo_path}" --lang {lang} --scope smart --verbose 2>&1
+cd <DELTA_LINT_PLUGIN_ROOT>/scripts && python3 cli.py scan --repo "{repo_path}" --lang {lang} --scope smart --verbose 2>&1
 ```
 Show: `📅 直近3ヶ月の変更なし → smart mode（git履歴の高リスクファイル）でスキャンします`
 
@@ -141,20 +141,20 @@ cd {repo_path} && cat .delta-lint/last_scan_diag.json 2>/dev/null
 **1. medium 重要度を含めて再表示**
 診断で `medium_filtered > 0` の場合:
 ```bash
-cd ~/.claude/skills/delta-lint/scripts && python cli.py scan --repo "{repo_path}" --severity medium --lang {lang} --verbose 2>&1
+cd <DELTA_LINT_PLUGIN_ROOT>/scripts && python3 cli.py scan --repo "{repo_path}" --severity medium --lang {lang} --verbose 2>&1
 ```
 → medium finding が出たら Step 5 に進む（medium でもトリアージして確定バグを探す価値がある）
 
 **2. カバレッジ不足 → smart mode でホットスポット優先**
 診断で `truncated: true`（コンテキスト制限でファイルがスキップされた）の場合:
 ```bash
-cd ~/.claude/skills/delta-lint/scripts && python cli.py scan --repo "{repo_path}" --scope smart --severity medium --lang {lang} --verbose 2>&1
+cd <DELTA_LINT_PLUGIN_ROOT>/scripts && python3 cli.py scan --repo "{repo_path}" --scope smart --severity medium --lang {lang} --verbose 2>&1
 ```
 
 **3. 時間窓を広げる**
 上記でも 0件 かつ 直近3ヶ月がデフォルトだった場合:
 ```bash
-cd ~/.claude/skills/delta-lint/scripts && python cli.py scan --repo "{repo_path}" --since 1year --severity medium --lang {lang} --verbose 2>&1
+cd <DELTA_LINT_PLUGIN_ROOT>/scripts && python3 cli.py scan --repo "{repo_path}" --since 1year --severity medium --lang {lang} --verbose 2>&1
 ```
 
 **全フォールバックを試しても 0件の場合:**
@@ -340,7 +340,7 @@ Step 7 の調査完了後、以下のマッピングに従って `findings triag
 `engineer` の場合はこのステップをスキップ。
 
 ```bash
-cd ~/.claude/skills/delta-lint/scripts && python -c "
+cd <DELTA_LINT_PLUGIN_ROOT>/scripts && python3 -c "
 import json
 from persona_translator import translate
 
@@ -368,7 +368,7 @@ print(result)
 **これは scan の必須最終ステップである。Step 6 完了後、ユーザーの指示を待たず `findings triage` を実行し、全件を調査・判定・ステータス更新する。`found` / `unverified` のまま残る finding がゼロになるまで完走すること。**
 
 ```bash
-cd ~/.claude/skills/delta-lint/scripts && python cli.py findings triage --repo "{repo_path}" --statuses found,unverified,suspicious --verbose
+cd <DELTA_LINT_PLUGIN_ROOT>/scripts && python3 cli.py findings triage --repo "{repo_path}" --statuses found,unverified,suspicious --verbose
 ```
 
 ### なぜ自律完走が必要か
@@ -405,7 +405,7 @@ cd ~/.claude/skills/delta-lint/scripts && python cli.py findings triage --repo "
 ### ステータス更新コマンド
 
 ```bash
-cd ~/.claude/skills/delta-lint/scripts && python3 -c "
+cd <DELTA_LINT_PLUGIN_ROOT>/scripts && python3 -c "
 from findings import update_status
 update_status('{repo_path}', '{repo_name}', '{finding_id}', '{new_status}')
 "
@@ -458,7 +458,7 @@ update_status('{repo_path}', '{repo_name}', '{finding_id}', '{new_status}')
 調査完了後、以下を確認する：
 
 ```bash
-cd ~/.claude/skills/delta-lint/scripts && python3 -c "
+cd <DELTA_LINT_PLUGIN_ROOT>/scripts && python3 -c "
 from findings import list_findings
 ff = [f for f in list_findings('{repo_path}') if f.get('status') in ('found', 'unverified')]
 print(f'remaining untriaged: {len(ff)}')
@@ -472,7 +472,7 @@ for f in ff: print(f'  {f[\"id\"]}: {f.get(\"title\",\"\")[:60]}')
 ### ダッシュボード再生成（全件完走後）
 
 ```bash
-python ~/.claude/skills/delta-lint/scripts/cli.py view --regenerate --repo {repo_path}
+python3 <DELTA_LINT_PLUGIN_ROOT>/scripts/cli.py view --regenerate --repo {repo_path}
 ```
 
 ### 重要ルール

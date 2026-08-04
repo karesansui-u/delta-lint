@@ -13,7 +13,7 @@ Stress test は 10-30 分かかる重いスキャン。**必ずバックグラ�
 ## Step 2: バックグラウンドで stress_test.py を起動
 
 ```bash
-cd ~/.claude/skills/delta-lint/scripts && python stress_test.py --repo "{repo_path}" --parallel 10 --verbose --visualize --max-wall-time 2400 --lang ja 2>&1
+cd <DELTA_LINT_PLUGIN_ROOT>/scripts && python3 stress_test.py --repo "{repo_path}" --parallel 10 --verbose --visualize --max-wall-time 2400 --lang ja 2>&1
 ```
 
 **`run_in_background: true` で実行すること。** `block_until_ms: 0` を設定する。
@@ -108,7 +108,7 @@ for f,c in file_hits.most_common(5):
 
 その後 `ingest_stress_test_debt` を実行:
 ```bash
-cd ~/.claude/skills/delta-lint/scripts && python -c "from findings import ingest_stress_test_debt; added=ingest_stress_test_debt('{repo_path}'); print(f'{len(added)} debt findings registered' if added else 'no new debt')"
+cd <DELTA_LINT_PLUGIN_ROOT>/scripts && python3 -c "from findings import ingest_stress_test_debt; added=ingest_stress_test_debt('{repo_path}'); print(f'{len(added)} debt findings registered' if added else 'no new debt')"
 ```
 
 ## 注意事項

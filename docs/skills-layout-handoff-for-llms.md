@@ -26,14 +26,15 @@
 
 ---
 
-## 3. ワークフロー文書内の `~/.claude/skills/delta-lint/scripts`
+## 3. ワークフロー文書内の `<DELTA_LINT_PLUGIN_ROOT>/scripts`
 
-`references/*.md` や `SKILL.md` に、`cd ~/.claude/skills/delta-lint/scripts && python cli.py ...` のような例が出てきます。
+`references/*.md` や `SKILL.md` に、`cd <DELTA_LINT_PLUGIN_ROOT>/scripts && python3 cli.py ...` のような例が出てきます。
 
-- これは **ユーザー環境にプラグインがインストールされたあとのパス**を想定した例です。
-- **リポジトリ内で開発するとき**は、同じコマンドを `plugins/delta-lint/scripts/` をカレントにして実行すればよいです。
+- `<DELTA_LINT_PLUGIN_ROOT>` は、実行中の `SKILL.md` の2階層上にあるプラグインルートの絶対パスへ置き換えます。
+- Claude CodeとCodexのインストール先が異なるため、特定製品のホームディレクトリへ固定しません。
+- **リポジトリ内で開発するとき**は、`plugins/delta-lint/` がプラグインルートです。
 
-LLM が「どちらのパスを使うべきか」迷った場合: **編集・検証はリポ内 `plugins/delta-lint/scripts/`**、ドキュメントの例文はそのままユーザー向けに残してよい。
+LLM は未展開の `<DELTA_LINT_PLUGIN_ROOT>` をシェルへ渡さず、実際の絶対パスへ置き換えてから実行します。
 
 ---
 

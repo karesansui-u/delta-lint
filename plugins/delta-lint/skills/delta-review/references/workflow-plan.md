@@ -66,7 +66,7 @@ for f in {affected_files_list}:
 高リスクファイル（risk > 0）が2つ以上含まれる場合、**確認せずに自動で** `delta-scan --files` を実行する：
 
 ```bash
-cd ~/.claude/skills/delta-lint/scripts && python cli.py scan --repo "{repo_path}" --files {affected_files} --verbose --severity medium 2>&1
+cd <DELTA_LINT_PLUGIN_ROOT>/scripts && python3 cli.py scan --repo "{repo_path}" --files {affected_files} --verbose --severity medium 2>&1
 ```
 
 ## Step 4: 設計レビュー（サブエージェント） + 中間報告

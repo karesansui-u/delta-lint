@@ -20,7 +20,7 @@ cat {repo_path}/.delta-lint/stress-test/structure.json 2>/dev/null
 cat {repo_path}/.delta-lint/constraints.yml 2>/dev/null
 
 # findings — 既存の構造矛盾
-cd ~/.claude/skills/delta-lint/scripts && python -c "
+cd <DELTA_LINT_PLUGIN_ROOT>/scripts && python3 -c "
 from findings import list_findings
 import json
 findings = list_findings('{repo_path}')

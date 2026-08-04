@@ -19,11 +19,17 @@ metadata:
 
 confirmed findings または GitHub Issue を入力に、ブランチ→修正→デグレチェック→PR を自動実行する。
 
+## Plugin Root
+
+- この `SKILL.md` があるディレクトリから `../..` をプラグインルートとして解決する。
+- コマンド例の `<DELTA_LINT_PLUGIN_ROOT>` は、解決した絶対パスへ置き換えてから実行する。未展開のままシェルへ渡してはいけない。
+- CodexからLLM処理を実行する場合は、対応するCLIコマンドへ `--backend codex-cli` を追加する。
+
 ## Critical Rules
 
 - **finding の修正は必ず以下の CLI コマンドで実行すること。自分で Grep/Read/Edit してコードを修正してはいけない。**
   ```bash
-  cd ~/.claude/skills/delta-lint/scripts && python cli.py fix --repo <REPO_PATH> --ids <FINDING_ID> -v
+  cd <DELTA_LINT_PLUGIN_ROOT>/scripts && python3 cli.py fix --repo <REPO_PATH> --ids <FINDING_ID> -v
   ```
   このコマンドがブランチ作成・fix生成・適用・デグレチェック・commit・push・PR・ベースブランチ復帰を全自動で行う。手動で `git checkout -b`、`git commit`、`git push`、`gh pr create` を個別に実行してはいけない。手動実行するとデグレチェックのスキップ、フォーク元への誤送信、ブランチ未復帰などの問題が発生する。
 - **PR/コミットに Co-Authored-By 行や「Generated with Claude Code」等のブランディングを入れない**（グローバルポリシー）。
@@ -40,16 +46,16 @@ confirmed findings または GitHub Issue を入力に、ブランチ→修正�
 
 ```bash
 # findings の優先度上位3件を自動修正→PR
-cd ~/.claude/skills/delta-lint/scripts && python cli.py fix --repo <REPO_PATH> -v
+cd <DELTA_LINT_PLUGIN_ROOT>/scripts && python3 cli.py fix --repo <REPO_PATH> -v
 
 # 特定の findings のみ
-cd ~/.claude/skills/delta-lint/scripts && python cli.py fix --repo <REPO_PATH> --ids dl-a1b2c3d4,dl-e5f6g7h8 -v
+cd <DELTA_LINT_PLUGIN_ROOT>/scripts && python3 cli.py fix --repo <REPO_PATH> --ids dl-a1b2c3d4,dl-e5f6g7h8 -v
 
 # GitHub Issue から修正PR作成
-cd ~/.claude/skills/delta-lint/scripts && python cli.py fix --repo <REPO_PATH> --issue 42 -v
+cd <DELTA_LINT_PLUGIN_ROOT>/scripts && python3 cli.py fix --repo <REPO_PATH> --issue 42 -v
 
 # dry-run（修正生成のみ、commit/push しない）
-cd ~/.claude/skills/delta-lint/scripts && python cli.py fix --repo <REPO_PATH> --dry-run -v
+cd <DELTA_LINT_PLUGIN_ROOT>/scripts && python3 cli.py fix --repo <REPO_PATH> --dry-run -v
 ```
 
 **これ1行で以下が全自動実行される。手動でステップを実行しないこと。**

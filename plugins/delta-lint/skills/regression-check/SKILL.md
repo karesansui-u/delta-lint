@@ -18,6 +18,12 @@ metadata:
 全開発段階で使える統一デグレチェックコマンド。  
 起動したら対象を確認し、適切なスキャンを実行して統一フォーマットで結果を返す。
 
+## Plugin Root
+
+- この `SKILL.md` があるディレクトリから `../..` をプラグインルートとして解決する。
+- コマンド例の `<DELTA_LINT_PLUGIN_ROOT>` は、解決した絶対パスへ置き換えてから実行する。未展開のままシェルへ渡してはいけない。
+- CodexからLLM処理を実行する場合は、対応するCLIコマンドへ `--backend codex-cli` を追加する。
+
 ## 基本モデル
 
 全段階で共通の処理軸：
@@ -102,13 +108,13 @@ regression-check 結果 ／ 仕様検討
 #### 3. コミット
 
 ```bash
-python cli.py scan --repo <repo> --scope diff
+python3 cli.py scan --repo <repo> --scope diff
 ```
 
 #### 4. PR（通常）
 
 ```bash
-python cli.py scan --repo <repo> --scope pr
+python3 cli.py scan --repo <repo> --scope pr
 ```
 
 #### 4b. 修正PR（マージ済みの関連PRがある場合）
@@ -118,7 +124,7 @@ python cli.py scan --repo <repo> --scope pr
 - その上で修正差分をスキャンし、既存の変更との整合性も確認する
 
 ```bash
-python cli.py scan --repo <repo> --scope pr --depth deep
+python3 cli.py scan --repo <repo> --scope pr --depth deep
 ```
 
 #### 5. ブランチ差分
@@ -126,7 +132,7 @@ python cli.py scan --repo <repo> --scope pr --depth deep
 ブランチ名を確認：「比較元ブランチと比較先（ベース）ブランチを教えてください」
 
 ```bash
-python cli.py scan --repo <repo> --scope pr --base origin/<base_branch> --profile strict
+python3 cli.py scan --repo <repo> --scope pr --base origin/<base_branch> --profile strict
 ```
 
 現在のブランチが比較元でない場合は checkout を促す。
@@ -137,7 +143,7 @@ python cli.py scan --repo <repo> --scope pr --base origin/<base_branch> --profil
 「`release/test-2023/KINGSMAN-xxx` と `release/main-2023/KINGSMAN-xxx` のブランチ名を教えてください」
 
 ```bash
-python cli.py scan --repo <repo> --scope pr --base origin/<main-release-branch> --profile strict
+python3 cli.py scan --repo <repo> --scope pr --base origin/<main-release-branch> --profile strict
 ```
 
 ⚠️ コミット単位のチェリーピック漏れは対象外。git log での手動確認を併用すること。

@@ -1,0 +1,36 @@
+{
+  "name": "delta-lint",
+  "version": "0.1.20+codex.local-20260728-085217",
+  "description": "ソースコード間の構造矛盾を検出し、影響分析・回帰確認・修正支援を行うコード品質プラグイン。",
+  "author": {
+    "name": "karesansui-u"
+  },
+  "homepage": "https://github.com/karesansui-u/delta-lint",
+  "repository": "https://github.com/karesansui-u/delta-lint",
+  "license": "Apache-2.0",
+  "keywords": [
+    "structural-contradiction",
+    "code-quality",
+    "code-review",
+    "regression"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "DeltaLint",
+    "shortDescription": "コード間の構造矛盾とデグレを検出",
+    "longDescription": "モジュール間の暗黙の前提が食い違う箇所を検出し、実装前の影響分析、差分スキャン、回帰確認、findings管理、修正支援を提供します。",
+    "developerName": "karesansui-u",
+    "category": "Developer Tools",
+    "capabilities": [
+      "Interactive",
+      "Read",
+      "Write"
+    ],
+    "defaultPrompt": [
+      "delta-scanで現在の変更を確認して",
+      "実装前にdelta-reviewで影響範囲を調べて",
+      "regression-checkでデグレの可能性を確認して"
+    ],
+    "brandColor": "#5B4BDB"
+  }
+}
