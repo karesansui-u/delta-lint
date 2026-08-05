@@ -23,6 +23,8 @@ from typing import Protocol
 
 DEFAULT_MODEL = "claude-sonnet-4-20250514"
 DEFAULT_TIMEOUT = 600  # seconds
+CODEX_CLI_TIMEOUT = 120  # seconds; avoid a 600s x retry loop in automation
+CODEX_REASONING_EFFORT = "medium"
 
 
 AUTH_FAILURE_MARKERS = (
@@ -46,6 +48,10 @@ class LLMBackend(Protocol):
 
     def complete(self, system: str, user: str, model: str, timeout: int,
                  temperature: float = 0.0) -> str: ...
+
+
+class LLMTimeoutError(RuntimeError):
+    """An LLM process exceeded its deadline and must not be retried."""
 
 
 # ---------------------------------------------------------------------------
@@ -77,32 +83,52 @@ class ClaudeCLI:
 
 
 class CodexCLI:
-    """codex exec (OpenAI Codex CLI, per-user opt-in). Reads model from ~/.codex/config.toml."""
+    """codex exec (OpenAI Codex CLI, isolated for predictable automation)."""
 
     def complete(self, system: str, user: str, model: str, timeout: int,
                  temperature: float = 0.0) -> str:
-        prompt = system + "\n\n" + user
-        with tempfile.NamedTemporaryFile(mode="r", suffix=".txt", delete=False) as tmp:
-            tmp_path = tmp.name
-        try:
-            result = subprocess.run(
-                ["codex", "exec", "--sandbox", "read-only",
-                 "--output-last-message", tmp_path, "-"],
-                input=prompt,
-                capture_output=True, text=True, timeout=timeout,
-            )
-            with open(tmp_path) as f:
-                response = f.read()
+        prompt = (
+            "You are a non-interactive inference backend. Answer the supplied "
+            "task directly from its content. Do not call tools or inspect the "
+            "workspace.\n\n"
+            + system + "\n\n" + user
+        )
+        effective_timeout = min(timeout, CODEX_CLI_TIMEOUT)
+        with tempfile.TemporaryDirectory(prefix="delta-lint-codex-") as tmp_dir:
+            tmp_path = os.path.join(tmp_dir, "response.txt")
+            command = [
+                "codex", "exec",
+                # A backend call must not inherit slow MCP servers, hooks, rules,
+                # or a user-wide xhigh reasoning default. Authentication is still
+                # read from CODEX_HOME by codex exec.
+                "--ignore-user-config", "--ignore-rules", "--ephemeral",
+                "--skip-git-repo-check", "--sandbox", "read-only",
+                "-c", f'model_reasoning_effort="{CODEX_REASONING_EFFORT}"',
+                "--output-last-message", tmp_path, "-",
+            ]
+            try:
+                result = subprocess.run(
+                    command,
+                    cwd=tmp_dir,
+                    input=prompt,
+                    capture_output=True, text=True, timeout=effective_timeout,
+                )
+            except subprocess.TimeoutExpired as exc:
+                raise LLMTimeoutError(
+                    f"codex exec timed out after {effective_timeout}s"
+                ) from exc
+
+            try:
+                with open(tmp_path, encoding="utf-8") as f:
+                    response = f.read()
+            except FileNotFoundError:
+                response = ""
+
             if response.strip():
                 return response
             if result.returncode != 0:
                 raise RuntimeError(f"codex exec failed: {result.stderr[:300]}")
             return response
-        finally:
-            try:
-                os.unlink(tmp_path)
-            except OSError:
-                pass
 
 
 class AnthropicAPI:
@@ -276,7 +302,7 @@ def call_llm(
         system: System prompt.
         user: User prompt.
         model: Model identifier.
-        backend: "auto" (CLI→API), "cli", or "api".
+        backend: "auto" (CLI→API), "cli", "api", or "codex-cli".
         timeout: Seconds per attempt.
         retries: Retry count on failure (exponential backoff: 1s, 2s, 4s...).
                  detector uses retries=2. Others default to 0.
@@ -293,6 +319,10 @@ def call_llm(
     for attempt in range(retries + 1):
         try:
             return be.complete(system, user, model, timeout, temperature)
+        except LLMTimeoutError:
+            # Repeating a full CLI deadline turns one slow call into a 6-30
+            # minute apparent hang. Let the caller report the timeout instead.
+            raise
         except Exception as exc:
             if attempt < retries:
                 wait = 2 ** attempt  # 1s, 2s, 4s...

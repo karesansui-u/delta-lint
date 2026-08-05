@@ -711,7 +711,7 @@ Policy keys:
 |---|---|
 | `cli` | `claude -p` |
 | `api` | Anthropic SDK。なければ HTTP fallback |
-| `codex-cli` | `codex exec --sandbox read-only --output-last-message <tmp> -` |
+| `codex-cli` | isolated `codex exec --ignore-user-config --ignore-rules --ephemeral --sandbox read-only ...` (medium reasoning effort, 120s upper bound, no timeout retry) |
 | `auto` | Claude CLI -> Anthropic SDK -> HTTP |
 
 Default local scan は `backend=cli`。`detector.detect()` は retry `2`、timeout `600` 秒。temperature は `0.0`。
