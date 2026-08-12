@@ -99,7 +99,7 @@ All CLI flags can be set as profile config. CLI flags always win over profile va
 |-----|------|---------|-------------|
 | `severity` | `high` / `medium` / `low` | `high` | Minimum severity to display |
 | `model` | string | `claude-sonnet-4-20250514` | Detection model |
-| `backend` | `cli` / `api` | `cli` | LLM backend |
+| `backend` | `cli` / `api` / `codex-cli` | `cli` | LLM backend |
 | `lang` | `en` / `ja` | `en` | Output language |
 | `semantic` | bool | `false` | Enable semantic search |
 | `autofix` | bool | `false` | Auto-generate fixes |
@@ -154,7 +154,7 @@ All fields are optional — only include what you want to override.
 | Key | Type | Description |
 |-----|------|-------------|
 | `lang` | `"en"` \| `"ja"` | Output language for finding descriptions |
-| `backend` | `"cli"` \| `"api"` | LLM backend |
+| `backend` | `"cli"` \| `"api"` \| `"codex-cli"` | LLM backend |
 | `severity` | `"high"` \| `"medium"` \| `"low"` | Minimum severity to display |
 | `model` | string | Detection model |
 | `verbose` | bool | Detailed progress output |

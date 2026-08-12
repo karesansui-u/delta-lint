@@ -6,7 +6,7 @@ by asking an LLM to extract implicit assumptions from the diff,
 then grepping the codebase for related files.
 
 Design decisions:
-- Uses `claude -p` (subscription CLI) for $0 cost
+- Uses the selected LLM backend through llm.py
 - Runs as a separate step after build_context (does not pollute retrieval layer)
 - Merges results into existing ModuleContext
 - Filters with source_exts + test exclusion (same as retrieval.py)
@@ -91,14 +91,19 @@ def get_diff_content(repo_path: str, diff_target: str = "HEAD") -> str:
 
 
 # ---------------------------------------------------------------------------
-# Step 2: Extract assumptions via claude -p
+# Step 2: Extract assumptions via LLM backend
 # ---------------------------------------------------------------------------
 
-def extract_assumptions(diff_content: str, verbose: bool = False) -> list[dict]:
+def extract_assumptions(
+    diff_content: str,
+    verbose: bool = False,
+    model: str = "claude-sonnet-4-20250514",
+    backend: str = "cli",
+) -> list[dict]:
     """Ask LLM to extract implicit assumptions from the diff.
 
     Returns list of {"assumption": str, "search_patterns": [str, ...]}.
-    Uses claude -p (subscription CLI, $0 cost).
+    Uses the selected LLM backend.
     """
     if not diff_content.strip():
         return []
@@ -110,7 +115,7 @@ def extract_assumptions(diff_content: str, verbose: bool = False) -> list[dict]:
     prompt = ASSUMPTION_PROMPT.format(diff=diff_content)
 
     try:
-        raw = call_llm("", prompt, timeout=120)
+        raw = call_llm("", prompt, model=model, backend=backend, timeout=120)
     except RuntimeError:
         if verbose:
             import sys
@@ -223,6 +228,8 @@ def expand_context_semantic(
     source_files: list[str],
     context: ModuleContext,
     diff_target: str = "HEAD",
+    model: str = "claude-sonnet-4-20250514",
+    backend: str = "cli",
     verbose: bool = False,
 ) -> ModuleContext:
     """Expand an existing ModuleContext with semantically related files.
@@ -252,7 +259,9 @@ def expand_context_semantic(
         return context
 
     # Step 2: Extract assumptions
-    assumptions = extract_assumptions(diff_content, verbose=verbose)
+    assumptions = extract_assumptions(
+        diff_content, verbose=verbose, model=model, backend=backend,
+    )
     if not assumptions:
         if verbose:
             print("  [semantic] No assumptions extracted, skipping.", file=sys.stderr)

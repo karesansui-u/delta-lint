@@ -18,13 +18,19 @@ def _cache_dir(repo_path: str) -> Path:
     return Path(repo_path) / ".delta-lint" / "cache"
 
 
-def compute_context_hash(target_files: list, dep_files: list, doc_files: list | None = None) -> str:
+def compute_context_hash(
+    target_files: list,
+    dep_files: list,
+    doc_files: list | None = None,
+    options: dict | None = None,
+) -> str:
     """Compute a hash of the scan context (file paths + content).
 
     Args:
         target_files: list of FileContext (or dicts with path, content)
         dep_files: list of FileContext (or dicts with path, content)
         doc_files: list of FileContext (or dicts with path, content) for document contracts
+        options: LLM/prompt settings that affect generated findings
 
     Returns:
         SHA256 hex digest (first 16 chars)
@@ -36,6 +42,8 @@ def compute_context_hash(target_files: list, dep_files: list, doc_files: list | 
         parts.append(f"dep:{_get_path(f)}:{hashlib.md5(_get_content(f).encode()).hexdigest()}")
     for f in sorted(doc_files or [], key=lambda x: _get_path(x)):
         parts.append(f"doc:{_get_path(f)}:{hashlib.md5(_get_content(f).encode()).hexdigest()}")
+    for key in sorted(options or {}):
+        parts.append(f"option:{key}:{_stable_hash(options[key])}")
     combined = "|".join(parts)
     return hashlib.sha256(combined.encode()).hexdigest()[:16]
 
@@ -73,6 +81,8 @@ def save_cached_findings(
     context_hash: str,
     findings: list[dict],
     model: str = "",
+    backend: str = "",
+    options: dict | None = None,
 ) -> Path:
     """Save findings to cache."""
     cache_dir = _cache_dir(repo_path)
@@ -83,6 +93,8 @@ def save_cached_findings(
         "context_hash": context_hash,
         "timestamp": datetime.now().isoformat(),
         "model": model,
+        "backend": backend,
+        "options_hash": _stable_hash(options or {}),
         "findings_count": len(findings),
         "findings": findings,
     }
@@ -91,6 +103,14 @@ def save_cached_findings(
         encoding="utf-8",
     )
     return cache_file
+
+
+def _stable_hash(value) -> str:
+    try:
+        payload = json.dumps(value, sort_keys=True, ensure_ascii=False, default=str)
+    except TypeError:
+        payload = repr(value)
+    return hashlib.sha256(payload.encode()).hexdigest()[:16]
 
 
 def clear_cache(repo_path: str) -> int:

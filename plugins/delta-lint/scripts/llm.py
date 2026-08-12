@@ -21,10 +21,19 @@ from typing import Protocol
 # Constants
 # ---------------------------------------------------------------------------
 
+def _int_env(name: str, default: int) -> int:
+    try:
+        return int(os.environ.get(name, ""))
+    except (TypeError, ValueError):
+        return default
+
+
 DEFAULT_MODEL = "claude-sonnet-4-20250514"
 DEFAULT_TIMEOUT = 600  # seconds
-CODEX_CLI_TIMEOUT = 120  # seconds; avoid a 600s x retry loop in automation
-CODEX_REASONING_EFFORT = "medium"
+CODEX_CLI_TIMEOUT = _int_env("DELTA_LINT_CODEX_TIMEOUT", DEFAULT_TIMEOUT)
+CODEX_REASONING_EFFORT = os.environ.get("DELTA_LINT_CODEX_REASONING_EFFORT", "xhigh")
+CODEX_MODEL_ENV = "DELTA_LINT_CODEX_MODEL"
+CODEX_IGNORE_USER_CONFIG_ENV = "DELTA_LINT_CODEX_IGNORE_USER_CONFIG"
 
 
 AUTH_FAILURE_MARKERS = (
@@ -98,14 +107,18 @@ class CodexCLI:
             tmp_path = os.path.join(tmp_dir, "response.txt")
             command = [
                 "codex", "exec",
-                # A backend call must not inherit slow MCP servers, hooks, rules,
-                # or a user-wide xhigh reasoning default. Authentication is still
-                # read from CODEX_HOME by codex exec.
-                "--ignore-user-config", "--ignore-rules", "--ephemeral",
+                # Keep project/user rules out of this backend call, but preserve
+                # the user's Codex model defaults unless explicitly disabled.
+                "--ignore-rules", "--ephemeral",
                 "--skip-git-repo-check", "--sandbox", "read-only",
                 "-c", f'model_reasoning_effort="{CODEX_REASONING_EFFORT}"',
                 "--output-last-message", tmp_path, "-",
             ]
+            if _env_truthy(CODEX_IGNORE_USER_CONFIG_ENV):
+                command.insert(2, "--ignore-user-config")
+            codex_model = _codex_model_arg(model)
+            if codex_model:
+                command[2:2] = ["--model", codex_model]
             try:
                 result = subprocess.run(
                     command,
@@ -129,6 +142,21 @@ class CodexCLI:
             if result.returncode != 0:
                 raise RuntimeError(f"codex exec failed: {result.stderr[:300]}")
             return response
+
+
+def _env_truthy(name: str) -> bool:
+    return os.environ.get(name, "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _codex_model_arg(model: str) -> str:
+    """Return a Codex CLI model override, avoiding Claude model names."""
+    override = os.environ.get(CODEX_MODEL_ENV, "").strip()
+    if override:
+        return override
+    model = (model or "").strip()
+    if not model or model == DEFAULT_MODEL or model.startswith("claude-"):
+        return ""
+    return model
 
 
 class AnthropicAPI:

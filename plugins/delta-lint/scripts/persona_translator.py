@@ -6,7 +6,7 @@ Translates technical findings into persona-appropriate language:
 - pm: user-facing impact, spec gaps, business decisions needed
 - qa: test scenarios, reproduction steps, environment conditions
 
-Uses `claude -p` (subscription CLI, $0 cost) for translation.
+Uses the selected LLM backend for translation.
 Falls back to template-based translation if CLI unavailable.
 """
 
@@ -75,10 +75,13 @@ def _build_finding_text(findings: list[dict]) -> str:
 
 
 def _call_claude_cli(system_prompt: str, user_prompt: str,
-                     model: str = "claude-sonnet-4-20250514") -> Optional[str]:
+                     model: str = "claude-sonnet-4-20250514",
+                     backend: str = "cli") -> Optional[str]:
     """Call LLM for $0 translation. Returns None if unavailable."""
     try:
-        result = call_llm(system_prompt, user_prompt, model=model, timeout=120)
+        result = call_llm(
+            system_prompt, user_prompt, model=model, backend=backend, timeout=120,
+        )
         return result.strip() or None
     except (RuntimeError, Exception):
         return None
@@ -166,13 +169,15 @@ def save_default_persona(persona: str, repo_path: str = ".") -> Path:
 
 def translate(findings: list[dict], persona: str = "engineer",
               model: str = "claude-sonnet-4-20250514",
+              backend: str = "cli",
               verbose: bool = False) -> str:
     """Translate findings for the given persona.
 
     Args:
         findings: List of finding dicts from detector/output
         persona: "engineer", "pm", or "qa"
-        model: Model for claude -p call
+        model: Model identifier
+        backend: LLM backend
         verbose: Print progress to stderr
 
     Returns:
@@ -207,7 +212,7 @@ def translate(findings: list[dict], persona: str = "engineer",
     if verbose:
         print(f"  Translating findings for persona: {persona} ...", file=sys.stderr)
 
-    result = _call_claude_cli(system_prompt, user_prompt, model=model)
+    result = _call_claude_cli(system_prompt, user_prompt, model=model, backend=backend)
     if result:
         return result
 

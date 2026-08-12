@@ -37,5 +37,5 @@ delta-lint のスキャン結果を、読み手に合わせた言葉で出力す
 ## 仕組み
 
 1. 検出エンジン（detector.py）は共通 — 全ペルソナで同じ findings を出す
-2. persona_translator.py が `claude -p`（サブスク内CLI、$0）で翻訳
+2. persona_translator.py が設定された LLM backend で翻訳
 3. CLI が使えない場合はテンプレートベースのフォールバック

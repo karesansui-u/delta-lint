@@ -104,7 +104,7 @@ Show: `📅 直近3ヶ月の変更なし → smart mode（git履歴の高リス�
 
 ## Step 2: Auto-proceed (no confirmation needed)
 
-**Do NOT ask the user to confirm.** delta-scan uses claude -p ($0) so there is no cost concern.
+**Do NOT ask the user to confirm.** delta-scan uses the configured backend; local CLI backends are expected for normal use.
 The CLI command in Step 1 already runs the full scan (no separate dry-run step needed).
 Set Bash timeout to 300000 (5 min) — LLM calls can be slow.
 

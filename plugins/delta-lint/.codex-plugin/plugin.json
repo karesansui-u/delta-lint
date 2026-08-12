@@ -1,6 +1,6 @@
 {
   "name": "delta-lint",
-  "version": "0.1.21+codex.local-20260806-001120",
+  "version": "0.1.21+codex.20260807000631",
   "description": "ソースコード間の構造矛盾を検出し、影響分析・回帰確認・修正支援を行うコード品質プラグイン。",
   "author": {
     "name": "karesansui-u"

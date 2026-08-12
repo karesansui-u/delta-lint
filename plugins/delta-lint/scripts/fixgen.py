@@ -4,9 +4,10 @@ Fix generation module for DeltaRegret.
 Generates minimal code fixes for detected structural contradictions.
 Shared between CLI (cli.py) and GitHub Action (action/entrypoint.py).
 
-Supports two backends:
+Supports LLM backends:
 - cli: claude -p ($0, subscription CLI) — default
 - api: Anthropic SDK (pay-per-use) — fallback
+- codex-cli: OpenAI Codex CLI
 """
 
 import json
@@ -68,7 +69,7 @@ def generate_fixes(findings: list[dict], context, model: str,
         findings: list of finding dicts from detector
         context: ModuleContext (has .to_prompt_string())
         model: model identifier
-        backend: "cli" ($0) or "api" (pay-per-use)
+        backend: "cli" ($0), "api" (pay-per-use), or "codex-cli"
         verbose: print progress to stderr
 
     Returns:

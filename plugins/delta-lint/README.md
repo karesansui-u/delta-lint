@@ -171,7 +171,7 @@ scanner.py — パイプライン統括（ScanResult を返す純粋関数）
 
 ### 3.2 ゼロコスト LLM 呼び出し
 
-`llm.py` の `call_llm()` が全 LLM 呼び出しの唯一のエントリポイント。`claude -p`（サブスク CLI、$0）がデフォルト。API は明示フォールバック。ADR-003 に「$100以上を無駄にした実績」が教訓として記録。
+`llm.py` の `call_llm()` が全 LLM 呼び出しの唯一のエントリポイント。`claude -p`（サブスク CLI、$0）がデフォルトで、Codex CLI / API は明示選択できる。ADR-003 に「$100以上を無駄にした実績」が教訓として記録。
 
 ### 3.3 Append-Only イベントログ
 
@@ -308,7 +308,7 @@ SARIF は 6 パターン（①-⑥）を静的ルール定義。未知パター�
 
 全 LLM 呼び出しの **Single Source of Truth**。detector / verifier / deep_verifier / fixgen が全てこのモジュール経由で LLM を呼ぶ。
 
-**3層バックエンドフォールバック**: `claude -p`(CLI, $0) → Anthropic SDK → 生HTTP（requests）
+**バックエンド**: `claude -p`(CLI, $0) / OpenAI Codex CLI / Anthropic SDK / 生HTTP（requests）
 
 **公開API**: `call_llm(system, user, *, model, backend, timeout, retries)` — バックエンド自動選択、指数バックオフリトライ対応。スレッドセーフ（ThreadPoolExecutor 内で利用可）。
 
@@ -316,6 +316,13 @@ SARIF は 6 パターン（①-⑥）を静的ルール定義。未知パター�
 - `"auto"`: CLI → SDK → HTTP（利用可能なものを順に試行）
 - `"cli"`: ClaudeCLI のみ（不可時エラー）
 - `"api"`: SDK → HTTP（SDK 不可時 HTTP にフォールバック）
+- `"codex-cli"`: OpenAI Codex CLI のみ（不可時エラー）
+
+**Codex CLI 調整用 env**:
+- `DELTA_LINT_CODEX_TIMEOUT` — Codex CLI の最大待ち時間（秒、default: 600）
+- `DELTA_LINT_CODEX_REASONING_EFFORT` — Codex reasoning effort（default: `xhigh`）
+- `DELTA_LINT_CODEX_MODEL` — Codex CLI に渡す model override
+- `DELTA_LINT_CODEX_IGNORE_USER_CONFIG=1` — Codex の user config を読まずに実行
 
 ### 6.6 detector.py（422行）— Phase 1: LLM 検出
 
@@ -450,7 +457,7 @@ LLM 出力に依存しないハッシュ設計:
 |-----------|------|
 | cli_utils.py (771行) | 環境チェック、config/profile 読込、適応的時間窓、ベースライン管理 |
 | cmd_init.py (204行) | リポジトリ初期化（セットアップのみ、スキャンしない） |
-| cache.py (106行) | SHA256(files+content) でスキャン結果キャッシュ。同一コンテキストはLLMスキップ |
+| cache.py (106行) | SHA256(files+content+LLM設定) でスキャン結果キャッシュ。同一コンテキストはLLMスキップ |
 | git_enrichment.py | git churn(6ヶ月) / fan_out 計算。スキャン時に finding へ埋め込み |
 | sibling.py (433行) | finding / git共変更から兄弟ペアを学習 → 次回のコンテキスト構築に反映 |
 | persona_translator.py (230行) | engineer/pm/qa 向けの出力変換（LLM翻訳 + テンプレートフォールバック） |
@@ -611,7 +618,7 @@ python cli.py scan [OPTIONS]
 | `--format` | `markdown` | 出力形式（`markdown` / `json`） |
 | `--lang` | `en` | 出力言語（`en` / `ja`） |
 | `--for` | config.json 優先 | ペルソナ（`engineer` / `pm` / `qa`） |
-| `--backend` | `cli` | LLM バックエンド（`cli` / `api`） |
+| `--backend` | `cli` | LLM バックエンド（`cli` / `api` / `codex-cli`） |
 | `--model` | `claude-sonnet-4-20250514` | LLM モデル |
 | `--semantic` | off | 意味検索を有効化 |
 | `--watch` | off | ファイル変更監視モード |
@@ -768,7 +775,7 @@ python cli.py fix --repo /path/to/repo --dry-run -v
 
 1. **仮説検証に基づく設計** — module-level context で Recall 45%→89%、63リポの統計等、実験データに裏付け
 2. **LLM 非決定性への体系的多層防御** — ID, dedup, 丸め, 正規化, パースフォールバック
-3. **ゼロコスト設計** — claude -p + キャッシュ + バッチで実質無料
+3. **低コスト設計** — CLI backend + キャッシュ + バッチで API 利用を抑制
 4. **自己学習ループ** — finding → sibling_map → 次回のコンテキスト → より高精度な検出
 5. **情報理論的カバレッジ推定** — Chao1 で「まだ何件潜んでいるか」を定量化
 6. **漸進的導入** — `--baseline` で既存バグを無視し、新規のみ CI 検出

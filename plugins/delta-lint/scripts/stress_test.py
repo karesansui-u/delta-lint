@@ -5,12 +5,12 @@ Generates virtual modifications and runs scan on each to build a
 per-file "landmine map" showing which areas break most easily.
 
 Pipeline:
-  Step 0:   Structural analysis (claude -p, $0)
+  Step 0:   Structural analysis (selected LLM backend)
   Step 0.5: Existing bug scan — scan hotspot clusters for current contradictions
-  Step 1:   Virtual modification generation (claude -p, $0)
-  Step 2:   Scan each modification (existing detect engine, claude -p, $0)
+  Step 1:   Virtual modification generation (selected LLM backend)
+  Step 2:   Scan each modification (existing detect engine)
 
-All LLM calls use llm.py (subscription CLI → SDK → HTTP fallback) for $0 cost.
+All LLM calls use llm.py.
 """
 
 import argparse
@@ -516,8 +516,9 @@ def analyze_structure(
     repo_path: str,
     verbose: bool = False,
     churn_data: list[dict] | None = None,
+    backend: str = "cli",
 ) -> dict:
-    """Analyze codebase structure via claude -p.
+    """Analyze codebase structure via the selected LLM backend.
 
     Reads file headers and asks LLM to identify roles, dependencies,
     and implicit constraints.
@@ -586,9 +587,9 @@ def analyze_structure(
         prompt = prompt[:80_000] + "\n... (truncated)"
 
     if verbose:
-        print(f"  Sending {len(file_previews)} file previews to claude -p ({len(prompt)} chars)", file=sys.stderr)
+        print(f"  Sending {len(file_previews)} file previews to LLM backend ({len(prompt)} chars)", file=sys.stderr)
 
-    raw = _call_claude(prompt)
+    raw = _call_claude(prompt, backend=backend)
     structure = _parse_json_response(raw)
 
     if verbose:
@@ -602,6 +603,7 @@ def analyze_structure(
 def init_lightweight(
     repo_path: str,
     verbose: bool = False,
+    backend: str = "cli",
 ) -> dict:
     """Lightweight init — Step 0 only (structure analysis).
 
@@ -630,7 +632,9 @@ def init_lightweight(
         pass
 
     # Step 0: Structure analysis (churn-weighted sampling)
-    structure = analyze_structure(repo_path, verbose=verbose, churn_data=churn_data)
+    structure = analyze_structure(
+        repo_path, verbose=verbose, churn_data=churn_data, backend=backend,
+    )
     structure_path = out / "structure.json"
     structure_path.write_text(
         json.dumps(structure, indent=2, ensure_ascii=False), encoding="utf-8"
@@ -1111,8 +1115,9 @@ def generate_modifications(
     repo_path: str,
     n: int = 25,
     verbose: bool = False,
+    backend: str = "cli",
 ) -> list[dict]:
-    """Generate virtual modifications via claude -p.
+    """Generate virtual modifications via the selected LLM backend.
 
     Uses structural analysis + git history to create realistic
     virtual code changes for stress testing.
@@ -1141,7 +1146,7 @@ def generate_modifications(
     if verbose:
         print(f"  Prompt size: {len(prompt)} chars", file=sys.stderr)
 
-    raw = _call_claude(prompt)
+    raw = _call_claude(prompt, backend=backend)
     modifications = _parse_json_response(raw)
 
     if isinstance(modifications, dict):
@@ -1277,7 +1282,7 @@ def run_scans(
     if verbose:
         print(f"[step 2] Running {total} scans with {parallel} workers", file=sys.stderr)
 
-    PER_SCAN_TIMEOUT = 600  # 10 minutes (increased to match claude -p timeout)
+    PER_SCAN_TIMEOUT = 600  # 10 minutes (matches default LLM timeout)
 
     results = [None] * total
     with ThreadPoolExecutor(max_workers=parallel) as pool:
@@ -1307,9 +1312,9 @@ def run_scans(
 # Helpers
 # ---------------------------------------------------------------------------
 
-def _call_claude(prompt: str) -> str:
+def _call_claude(prompt: str, backend: str = "cli") -> str:
     """Call LLM via llm.py (CLI → SDK → HTTP fallback, $0 default)."""
-    return call_llm("", prompt, timeout=900)
+    return call_llm("", prompt, backend=backend, timeout=900)
 
 
 def _parse_json_response(raw: str) -> dict | list:
@@ -1435,6 +1440,7 @@ def generate_focused_modifications(
     repo_path: str,
     n: int = 10,
     verbose: bool = False,
+    backend: str = "cli",
 ) -> list[dict]:
     """Generate focused modifications targeting discovered hotspots."""
     if verbose:
@@ -1452,7 +1458,7 @@ def generate_focused_modifications(
     if len(prompt) > 80_000:
         prompt = prompt[:80_000] + "\n... (truncated)"
 
-    raw = _call_claude(prompt)
+    raw = _call_claude(prompt, backend=backend)
     modifications = _parse_json_response(raw)
 
     if isinstance(modifications, dict):
@@ -1556,7 +1562,7 @@ def run_stress_test(
 
     # Step 0: Structure analysis (skip if pre-computed)
     if structure is None:
-        structure = analyze_structure(repo_path, verbose=verbose)
+        structure = analyze_structure(repo_path, verbose=verbose, backend=backend)
     structure_path = out / "structure.json"
     structure_path.write_text(
         json.dumps(structure, indent=2, ensure_ascii=False), encoding="utf-8"
@@ -1654,7 +1660,7 @@ def run_stress_test(
     # Step 1: Generate initial modifications
     initial_n = min(n_modifications, BATCH_SIZE * 3)  # First 30 from broad generation
     modifications = generate_modifications(
-        structure, repo_path, n=initial_n, verbose=verbose,
+        structure, repo_path, n=initial_n, verbose=verbose, backend=backend,
     )
     mods_path = out / "modifications.json"
     mods_path.write_text(
@@ -1696,7 +1702,8 @@ def run_stress_test(
             if focus_n <= 0:
                 break
             batch = generate_focused_modifications(
-                structure, all_results, repo_path, n=focus_n, verbose=verbose,
+                structure, all_results, repo_path,
+                n=focus_n, verbose=verbose, backend=backend,
             )
             if not batch:
                 if verbose:
@@ -1783,7 +1790,9 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     if args.structure_only:
-        structure = analyze_structure(args.repo, verbose=args.verbose)
+        structure = analyze_structure(
+            args.repo, verbose=args.verbose, backend=args.backend,
+        )
         output_dir = Path(args.output_dir or Path(args.repo) / ".delta-lint" / "stress-test")
         output_dir.mkdir(parents=True, exist_ok=True)
         with open(output_dir / "structure.json", "w") as f:

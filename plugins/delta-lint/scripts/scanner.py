@@ -108,13 +108,65 @@ def scan(
         context = expand_context_semantic(
             repo_path, source_files, context,
             diff_target=diff_target,
+            model=model,
+            backend=backend,
             verbose=verbose,
         )
         result.context = context
 
+    # Load constraints/policy before cache lookup: they affect the prompt and
+    # therefore the generated findings.
+    if constraints is None:
+        target_paths = [f.path for f in context.target_files]
+        constraints = _load_constraints(repo_path, target_paths)
+    if policy is None:
+        policy = _load_policy(repo_path) or {}
+
+    architecture = policy.get("architecture")
+    project_rules = policy.get("project_rules")
+    prompt_append = policy.get("prompt_append", "")
+    disabled_patterns = (config or {}).get("disabled_patterns")
+
+    # Custom detection prompt
+    detect_prompt_override = ""
+    raw_detect_prompt = policy.get("detect_prompt", "")
+    if raw_detect_prompt:
+        prompt_file = Path(repo_path) / raw_detect_prompt
+        if prompt_file.exists() and prompt_file.is_file():
+            detect_prompt_override = prompt_file.read_text(encoding="utf-8")
+        else:
+            detect_prompt_override = raw_detect_prompt
+
+    # Get diff text before cache lookup because detection includes it.
+    if not diff_text:
+        from retrieval import get_diff_content, get_pr_diff_content
+        if scope == "pr":
+            diff_text = get_pr_diff_content(repo_path, None)
+        else:
+            diff_text = get_diff_content(repo_path, diff_target)
+
+    cache_options = {
+        "backend": backend,
+        "model": model,
+        "lang": lang,
+        "scope": scope,
+        "depth": depth,
+        "lens": lens,
+        "semantic": semantic,
+        "no_verify": no_verify,
+        "prompt_append": prompt_append,
+        "disabled_patterns": disabled_patterns or [],
+        "detect_prompt": detect_prompt_override,
+        "architecture": architecture or [],
+        "project_rules": project_rules or [],
+        "constraints": constraints or [],
+        "diff_text": diff_text,
+    }
+
     # --- Step 3: Cache check ---
     context_hash = compute_context_hash(
         context.target_files, context.dep_files, context.doc_files,
+        options=cache_options,
     )
     findings = []
 
@@ -131,36 +183,6 @@ def scan(
     if not result.cache_hit:
         if verbose:
             print(f"Running detection with {model}...", file=sys.stderr)
-
-        # Load constraints/policy if not provided by caller
-        if constraints is None:
-            target_paths = [f.path for f in context.target_files]
-            constraints = _load_constraints(repo_path, target_paths)
-        if policy is None:
-            policy = _load_policy(repo_path) or {}
-
-        architecture = policy.get("architecture")
-        project_rules = policy.get("project_rules")
-        prompt_append = policy.get("prompt_append", "")
-        disabled_patterns = (config or {}).get("disabled_patterns")
-
-        # Custom detection prompt
-        detect_prompt_override = ""
-        raw_detect_prompt = policy.get("detect_prompt", "")
-        if raw_detect_prompt:
-            prompt_file = Path(repo_path) / raw_detect_prompt
-            if prompt_file.exists() and prompt_file.is_file():
-                detect_prompt_override = prompt_file.read_text(encoding="utf-8")
-            else:
-                detect_prompt_override = raw_detect_prompt
-
-        # Get diff text if not provided
-        if not diff_text:
-            from retrieval import get_diff_content, get_pr_diff_content
-            if scope == "pr":
-                diff_text = get_pr_diff_content(repo_path, None)
-            else:
-                diff_text = get_diff_content(repo_path, diff_target)
 
         findings = detect(
             context, repo_name=repo_name, model=model,
@@ -198,7 +220,10 @@ def scan(
 
     # --- Step 6: Cache save ---
     if not result.cache_hit and not no_cache:
-        save_cached_findings(repo_path, context_hash, findings, model=model)
+        save_cached_findings(
+            repo_path, context_hash, findings,
+            model=model, backend=backend, options=cache_options,
+        )
 
     # --- Step 7: Filter ---
     suppressions = load_suppressions(repo_path)

@@ -13,7 +13,7 @@ description: "プロファイルの説明"
 config:
   severity: medium          # high / medium / low — 表示する最低重大度
   model: claude-sonnet-4-20250514  # LLM モデル
-  backend: cli              # cli ($0) / api (pay-per-use)
+  backend: cli              # cli ($0) / api (pay-per-use) / codex-cli
   lang: en                  # en / ja — 出力言語
   semantic: false            # true: import 外のファイルも検索
   autofix: false             # true: 検出後に自動修正を生成

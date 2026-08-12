@@ -702,7 +702,7 @@ def main():
         "--semantic", action="store_true",
         help="Enable semantic search: extract implicit assumptions from diff "
              "and find related files beyond import-based 1-hop dependencies. "
-             "Uses claude -p (subscription CLI, $0 cost).",
+             "Uses the selected LLM backend.",
     )
     scan_parser.add_argument(
         "--backend", default="cli",

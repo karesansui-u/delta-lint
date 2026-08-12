@@ -4,7 +4,7 @@ Deep verification layer for delta-lint deep scan (Phase 2).
 Takes candidate mismatches from contract_graph (Phase 1) and
 verifies each one with a small LLM call (~2-5KB context).
 
-Uses claude -p (subscription CLI, $0 cost) with parallel execution.
+Uses the selected LLM backend with parallel execution.
 """
 
 import json
@@ -101,10 +101,17 @@ def _build_verify_prompt(candidate: ContractMismatch) -> str:
 # LLM 呼び出し
 # ---------------------------------------------------------------------------
 
-def _call_llm_safe(system: str, user: str) -> Optional[str]:
+def _call_llm_safe(
+    system: str,
+    user: str,
+    model: str = "claude-sonnet-4-20250514",
+    backend: str = "cli",
+) -> Optional[str]:
     """call_llm のラッパー。失敗時は None を返す（ThreadPoolExecutor 内で使用）。"""
     try:
-        return call_llm(system, user, timeout=VERIFY_TIMEOUT).strip() or None
+        return call_llm(
+            system, user, model=model, backend=backend, timeout=VERIFY_TIMEOUT,
+        ).strip() or None
     except Exception:
         return None
 
@@ -208,14 +215,18 @@ def _to_finding_dict(candidate: ContractMismatch, verdict: dict) -> dict:
 # 単一候補の検証
 # ---------------------------------------------------------------------------
 
-def verify_candidate(candidate: ContractMismatch) -> Optional[dict]:
+def verify_candidate(
+    candidate: ContractMismatch,
+    model: str = "claude-sonnet-4-20250514",
+    backend: str = "cli",
+) -> Optional[dict]:
     """1つの候補を LLM で検証する。
 
     Returns:
         finding dict（contradiction の場合）or None（intentional/uncertain）
     """
     prompt = _build_verify_prompt(candidate)
-    raw = _call_llm_safe(VERIFY_SYSTEM, prompt)
+    raw = _call_llm_safe(VERIFY_SYSTEM, prompt, model=model, backend=backend)
     verdict = _parse_verdict(raw)
 
     if verdict is None:
@@ -238,6 +249,8 @@ def verify_candidate(candidate: ContractMismatch) -> Optional[dict]:
 def verify_all(candidates: list[ContractMismatch],
                repo_path: str,
                max_workers: int = DEFAULT_WORKERS,
+               model: str = "claude-sonnet-4-20250514",
+               backend: str = "cli",
                verbose: bool = False) -> list[dict]:
     """全候補を並列で LLM 検証する。
 
@@ -293,7 +306,7 @@ def verify_all(candidates: list[ContractMismatch],
         rejected = 0
         with ThreadPoolExecutor(max_workers=max_workers) as executor:
             futures = {
-                executor.submit(verify_candidate, c): c
+                executor.submit(verify_candidate, c, model, backend): c
                 for c in needs_llm
             }
             for future in as_completed(futures):

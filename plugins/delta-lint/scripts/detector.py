@@ -340,7 +340,7 @@ def detect(context: ModuleContext, repo_name: str = "",
         context: ModuleContext from retrieval layer
         repo_name: Optional repository name for context
         model: Model identifier
-        backend: "cli" (claude -p, $0, default), "api" (SDK/HTTP, pay-per-use)
+        backend: "cli" (claude -p, $0), "api" (SDK/HTTP), or "codex-cli"
         lang: Output language for descriptive fields ("en" or "ja")
         constraints: Optional implicit constraints from structure.json
         architecture: Optional architectural context from team policy

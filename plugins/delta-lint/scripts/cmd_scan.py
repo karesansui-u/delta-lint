@@ -115,7 +115,13 @@ def cmd_scan_deep(args):
 
     # Phase 2: LLM verification
     from deep_verifier import verify_all
-    findings = verify_all(candidates, repo_path, max_workers=workers, verbose=verbose)
+    findings = verify_all(
+        candidates, repo_path,
+        max_workers=workers,
+        model=getattr(args, "model", "claude-sonnet-4-20250514"),
+        backend=getattr(args, "backend", "cli"),
+        verbose=verbose,
+    )
 
     if not findings:
         print("  All candidates were rejected by verification.", file=sys.stderr)
@@ -438,7 +444,7 @@ def cmd_scan(args):
                 "--severity", getattr(args, 'severity', 'high'),
                 "--lang", getattr(args, 'lang', 'en'),
             ]
-            # 親で選択した backend（cli/api）を子バッチにも伝播させる
+            # 親で選択した backend（cli/api/codex-cli）を子バッチにも伝播させる
             _backend = getattr(args, 'backend', None)
             if _backend:
                 cmd.extend(["--backend", _backend])
@@ -588,7 +594,7 @@ def cmd_scan(args):
                 "--severity", getattr(args, 'severity', 'high'),
                 "--lang", getattr(args, 'lang', 'en'),
             ]
-            # 親で選択した backend（cli/api）を子バッチにも伝播させる
+            # 親で選択した backend（cli/api/codex-cli）を子バッチにも伝播させる
             _backend = getattr(args, 'backend', None)
             if _backend:
                 cmd.extend(["--backend", _backend])
@@ -733,7 +739,7 @@ def cmd_scan(args):
                 "--severity", getattr(args, 'severity', 'high'),
                 "--lang", getattr(args, 'lang', 'en'),
             ]
-            # 親で選択した backend（cli/api）を子バッチにも伝播させる
+            # 親で選択した backend（cli/api/codex-cli）を子バッチにも伝播させる
             _backend = getattr(args, 'backend', None)
             if _backend:
                 cmd.extend(["--backend", _backend])
@@ -906,7 +912,7 @@ def cmd_scan(args):
                         "--severity", getattr(args, 'severity', 'high'),
                         "--lang", getattr(args, 'lang', 'en'),
                     ]
-                    # 親で選択した backend（cli/api）を子バッチにも伝播させる
+                    # 親で選択した backend（cli/api/codex-cli）を子バッチにも伝播させる
                     _backend = getattr(args, 'backend', None)
                     if _backend:
                         cmd.extend(["--backend", _backend])
@@ -1235,7 +1241,9 @@ def cmd_scan(args):
         # Non-engineer mode: translate findings instead of technical output
         from persona_translator import translate
         translated = translate(result.shown, persona=persona,
-                               model=args.model, verbose=args.verbose)
+                               model=args.model,
+                               backend=getattr(args, "backend", "cli"),
+                               verbose=args.verbose)
         if translated:
             print(translated)
         else:
