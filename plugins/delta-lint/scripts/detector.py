@@ -25,6 +25,12 @@ PROMPT_DIR = Path(__file__).parent / "prompts"
 
 _LLM_TIMEOUT: float = 600.0
 
+# プロンプトへ注入する diff の上限。長期ブランチの PR 差分
+# (merge-base..HEAD) は数MBに達し、コンテキスト長を超過して LLM に
+# "Prompt is too long" で拒否される。同一の全体差分が全バッチへ注入される
+# ため、超過すると全バッチが失敗する。semantic.py と同じ上限値。
+MAX_DIFF_CHARS = 30_000
+
 
 LANG_INSTRUCTIONS = {
     "en": "",  # default: no extra instruction, LLM writes English naturally
@@ -155,6 +161,8 @@ def build_user_prompt(context: ModuleContext, repo_name: str = "",
             "(parallel handlers, paired serializers, shared-contract functions) "
             "are still consistent.\n\n"
         )
+        if len(diff_text) > MAX_DIFF_CHARS:
+            diff_text = diff_text[:MAX_DIFF_CHARS] + "\n... (truncated)"
         prompt += f"```diff\n{diff_text}\n```"
 
     # Inject architectural context (team policy — reduces false positives)
