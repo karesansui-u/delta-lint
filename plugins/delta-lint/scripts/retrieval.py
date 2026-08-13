@@ -64,6 +64,14 @@ _OUTLINE_PATTERNS = {
     ".go": re.compile(r"^((?:func|type)\s+.*?)\s*\{?\s*$", re.MULTILINE),
     ".java": re.compile(r"^([ \t]*(?:public|private|protected|static|final|abstract|\s)*(?:class|interface|enum|void|int|String|boolean|long|double|float|[\w<>\[\]]+)\s+\w+\s*\(.*?\).*?)$", re.MULTILINE),
     ".rs": re.compile(r"^([ \t]*(?:pub\s+)?(?:fn|struct|enum|impl|trait|mod)\s+\w+.*?)$", re.MULTILINE),
+    # Second alternative covers Slim/Phalcon-style route closures ($app->post('/x', function(){...}))
+    # common in legacy PHP entrypoints, which have no named function/class to anchor on.
+    ".php": re.compile(
+        r"^[ \t]*(?:abstract\s+|final\s+)?(?:public\s+|private\s+|protected\s+|static\s+)*"
+        r"(?:function\s+&?\w+\s*\(|class\s+\w+|interface\s+\w+|trait\s+\w+|enum\s+\w+)"
+        r"|^\$\w+->(?:get|post|put|patch|delete)\(\s*['\"][^'\"]*['\"]\s*,\s*function\b",
+        re.MULTILINE,
+    ),
 }
 
 
