@@ -74,7 +74,7 @@ cd <DELTA_LINT_PLUGIN_ROOT>/scripts && python3 cli.py fix --repo <REPO_PATH> --d
 | `--count` / `-n` | 3 | Number of findings to process |
 | `--ids` | (none) | Comma-separated finding IDs to fix (overrides priority) |
 | `--issue` | (none) | GitHub Issue番号を指定して修正PRを作成 |
-| `--model` | claude-sonnet-4-20250514 | LLM model for fix generation |
+| `--model` | claude-sonnet-4-20250514 | LLM model for fix generation (`api` backend only; `cli` runs on your Claude Code default model) |
 | `--backend` | cli | `cli` ($0), `api` (pay-per-use), or `codex-cli` |
 | `--status` | found,confirmed | Statuses to include |
 | `--base-branch` | (current) | Base branch for fix branches |

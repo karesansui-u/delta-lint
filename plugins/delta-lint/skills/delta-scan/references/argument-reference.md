@@ -14,7 +14,7 @@
 | `--files` | (git diff) | Specific files to scan |
 | `--severity` | `high` | Minimum severity: high/medium/low |
 | `--format` | `markdown` | Output format: markdown/json |
-| `--model` | `claude-sonnet-4-20250514` | Detection model |
+| `--model` | `claude-sonnet-4-20250514` | Model for the `api` backend only. `cli` / `codex-cli` run on your own default model (Claude Code / Codex); the scan log records the model that actually answered |
 | `--diff-target` | `HEAD` | Git ref to diff against |
 | `--dry-run` | false | Show context only |
 | `--verbose` | false | Detailed progress |
@@ -98,7 +98,7 @@ All CLI flags can be set as profile config. CLI flags always win over profile va
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `severity` | `high` / `medium` / `low` | `high` | Minimum severity to display |
-| `model` | string | `claude-sonnet-4-20250514` | Detection model |
+| `model` | string | `claude-sonnet-4-20250514` | Detection model (`api` backend only; see `--model`) |
 | `backend` | `cli` / `api` / `codex-cli` | `cli` | LLM backend |
 | `lang` | `en` / `ja` | `en` | Output language |
 | `semantic` | bool | `false` | Enable semantic search |

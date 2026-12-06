@@ -29,6 +29,7 @@ class ScanResult:
     verification_meta: Optional[dict] = None
     rejected_findings: list[dict] = field(default_factory=list)
     cache_hit: bool = False
+    model_used: str = ""  # model that actually answered ("" when unknown)
     context: object = None  # retrieval.BuildResult
 
 
@@ -73,7 +74,11 @@ def scan(
     from detector import detect, load_constraints as _load_constraints, load_policy as _load_policy
     from output import filter_findings, filter_diff_only, SEVERITY_ORDER
     from suppress import load_suppressions
-    from cache import compute_context_hash, get_cached_findings, save_cached_findings
+    from cache import (
+        compute_context_hash, get_cached_findings, get_cached_model_used,
+        save_cached_findings,
+    )
+    from llm import used_model_label
 
     repo_name = Path(repo_path).name
     result = ScanResult()
@@ -175,6 +180,7 @@ def scan(
         if cached is not None:
             findings = cached
             result.cache_hit = True
+            result.model_used = get_cached_model_used(repo_path, context_hash)
             if verbose:
                 print(f"  Cache hit ({context_hash[:8]}...) — {len(findings)} finding(s)",
                       file=sys.stderr)
@@ -182,7 +188,8 @@ def scan(
     # --- Step 4: Detection ---
     if not result.cache_hit:
         if verbose:
-            print(f"Running detection with {model}...", file=sys.stderr)
+            # CLI バックエンドは利用者の既定モデルで動くので、モデル名は応答後に出す
+            print("Running detection...", file=sys.stderr)
 
         findings = detect(
             context, repo_name=repo_name, model=model,
@@ -198,8 +205,10 @@ def scan(
             lens=lens,
         )
         result.raw_count = len(findings)
+        result.model_used = used_model_label(model, backend)
 
         if verbose:
+            print(f"  Model: {result.model_used or 'unknown'}", file=sys.stderr)
             print(f"  Raw findings: {len(findings)}", file=sys.stderr)
 
     # --- Step 5: Verification ---
@@ -218,11 +227,15 @@ def scan(
             print(f"  Verified: {verification_meta['confirmed']} confirmed, "
                   f"{verification_meta['rejected']} rejected", file=sys.stderr)
 
+    # Verification also calls the LLM, including on a cache hit.
+    result.model_used = used_model_label(model, backend) or result.model_used
+
     # --- Step 6: Cache save ---
     if not result.cache_hit and not no_cache:
         save_cached_findings(
             repo_path, context_hash, findings,
             model=model, backend=backend, options=cache_options,
+            model_used=result.model_used,
         )
 
     # --- Step 7: Filter ---

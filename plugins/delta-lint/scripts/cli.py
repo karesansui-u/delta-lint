@@ -684,7 +684,9 @@ def main():
     )
     scan_parser.add_argument(
         "--model", default="claude-sonnet-4-20250514",
-        help="Model to use for detection",
+        help="Model for the api backend. The cli and codex-cli backends run on "
+             "your own default model (Claude Code / Codex); the scan log records "
+             "the model that actually answered.",
     )
     scan_parser.add_argument(
         "--log-dir", default=None,

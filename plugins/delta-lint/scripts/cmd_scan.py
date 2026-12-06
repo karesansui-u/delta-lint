@@ -1386,7 +1386,9 @@ def cmd_scan(args):
         "target_files": [f.path for f in context.target_files],
         "dep_files": [f.path for f in context.dep_files],
         "total_chars": context.total_chars,
-        "model": args.model,
+        # 実際に応答したモデル。CLI バックエンドは利用者の既定モデルで動くため
+        # args.model とは一致しない。呼び出しが無く分からないときは None。
+        "model": scan_result.model_used or None,
         "severity_filter": args.severity,
         "warnings": context.warnings,
     }

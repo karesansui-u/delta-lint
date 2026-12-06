@@ -76,6 +76,17 @@ def get_cached_findings(repo_path: str, context_hash: str) -> list[dict] | None:
         return None
 
 
+def get_cached_model_used(repo_path: str, context_hash: str) -> str:
+    """Model that produced a cached scan ("" when it was not recorded)."""
+    cache_file = _cache_dir(repo_path) / f"{context_hash}.json"
+    try:
+        data = json.loads(cache_file.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        return ""
+    model_used = data.get("model_used") if isinstance(data, dict) else ""
+    return model_used if isinstance(model_used, str) else ""
+
+
 def save_cached_findings(
     repo_path: str,
     context_hash: str,
@@ -83,8 +94,13 @@ def save_cached_findings(
     model: str = "",
     backend: str = "",
     options: dict | None = None,
+    model_used: str = "",
 ) -> Path:
-    """Save findings to cache."""
+    """Save findings to cache.
+
+    `model` is the requested model; `model_used` is the one that actually
+    answered (the CLI backends run on the user's own default model).
+    """
     cache_dir = _cache_dir(repo_path)
     cache_dir.mkdir(parents=True, exist_ok=True)
 
@@ -93,6 +109,7 @@ def save_cached_findings(
         "context_hash": context_hash,
         "timestamp": datetime.now().isoformat(),
         "model": model,
+        "model_used": model_used,
         "backend": backend,
         "options_hash": _stable_hash(options or {}),
         "findings_count": len(findings),
