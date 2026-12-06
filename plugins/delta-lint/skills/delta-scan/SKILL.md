@@ -4,17 +4,18 @@ description: >
   Scan for structural contradictions between source code modules. Detects places
   where one module's assumptions contradict another's behavior. Auto-initializes
   on first run (no separate init needed). Use when user says "delta scan",
-  "delta-scan", "delta init", "delta-init", "構造矛盾チェック", "デグレチェック",
+  "delta-scan", "delta init", "delta-init", "構造矛盾チェック",
   "地雷マップ作って", "ストレステスト", "suppress finding", "suppress check", "findings", "バグ記録",
   "PRレビュー", "PRスキャン", "PR scan", "review PR", "scan PR", "プルリクチェック",
   "presman-lint", "リリース後確認", "チェリーピック確認", "チェリーピック漏れ", "リリースミスチェック",
   "ブランチ比較", "ブランチの差分", "〇〇と〇〇の差分",
   or when user mentions a dl- prefixed ID (e.g. "dl-65edfb5a を調査して").
-  NOT a style linter or generic bug finder.
+  NOT a style linter or generic bug finder. For デグレ / regression checks of one
+  specific change, PR or branch, use regression-check instead.
 compatibility: Python 3.11+, git. macOS/Linux/Windows.
 metadata:
   author: karesansui-u
-  version: 0.4.0
+  version: 0.4.1
 ---
 
 # delta-scan: Structural Contradiction Scanner
